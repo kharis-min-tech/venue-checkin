@@ -149,9 +149,13 @@ export function generateDemoData({
     const count = between(perMonth[0], perMonth[1]);
 
     for (let i = 0; i < count; i++) {
-      const submittedDay = Math.min(daysInMonth, between(1, daysInMonth));
-      const submittedDate = dateStr(year, month, submittedDay);
-      if (submittedDate > endDate) continue;
+      // In the current month only the days up to endDate exist, so draw from
+      // those rather than from the whole month and then throw most away --
+      // otherwise "this month" looks almost empty on the dashboard.
+      const lastDay = `${year}-${pad(month)}` === endDate.slice(0, 7)
+        ? Number(endDate.slice(8, 10))
+        : daysInMonth;
+      const submittedDate = dateStr(year, month, between(1, lastDay));
 
       const id = uuidFrom(rand);
       const accessToken = Array.from({ length: 43 }, () =>
@@ -209,7 +213,14 @@ export function generateDemoData({
       } else if (monthsAgo === 1) {
         status = roll < 0.1 ? "UNDER_REVIEW" : roll < 0.3 ? "APPROVED" : roll < 0.5 ? "PARTIALLY_PAID" : roll < 0.92 ? "PAID" : roll < 0.96 ? "REJECTED" : "CANCELLED";
       } else {
-        status = roll < 0.88 ? "PAID" : roll < 0.93 ? "REJECTED" : roll < 0.97 ? "CANCELLED" : "APPROVED";
+        // A few older ones are still part-paid or unpaid: a deposit paid and
+        // the balance never chased is a real and awkward thing a finance
+        // dashboard needs to be able to show.
+        status = roll < 0.85 ? "PAID"
+               : roll < 0.90 ? "REJECTED"
+               : roll < 0.94 ? "CANCELLED"
+               : roll < 0.97 ? "PARTIALLY_PAID"
+               : "APPROVED";
       }
 
       const admin = pick(["Ada Finance", "Tunde Finance", "Joy Finance"]);
