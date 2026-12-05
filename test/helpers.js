@@ -12,6 +12,7 @@ import { uuid } from "../src/vp/db.js";
 import { nowISO } from "../src/util.js";
 import { newAccessToken, newFormKey } from "../src/vp/tokens.js";
 import { defaultSettings } from "../src/vp/settings.js";
+import { normalizePostcode, normalizeVenueName } from "../src/vp/normalize.js";
 
 const DROP_ORDER = [
   "vp_rate_limits", "vp_counters", "vp_audit_log", "vp_outbox", "vp_documents",
@@ -40,23 +41,39 @@ export async function resetDatabase() {
   await env.DB.batch(VP_DDL.map((sql) => env.DB.prepare(sql)));
 }
 
-export async function seedOrg({ branchName = "Peckham", departmentName = "Music" } = {}) {
+/**
+ * A branch, a department and a venue. Called more than once in a test to get
+ * a second branch or venue, so the names carry a counter — the schema refuses
+ * two active venues with the same name and postcode, which is the point of it.
+ */
+let orgCounter = 0;
+
+export async function seedOrg({ branchName, departmentName, venueName, postcode } = {}) {
+  orgCounter++;
   const at = nowISO();
   const branchId = uuid();
   const departmentId = uuid();
   const venueId = uuid();
+  const branch = branchName || `Branch ${orgCounter}`;
+  const department = departmentName || `Department ${orgCounter}`;
+  const venue = venueName || (orgCounter === 1 ? "Riverside Community Hall" : `Venue ${orgCounter} Hall`);
+  const pc = postcode || `SE${orgCounter} 6SD`;
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO vp_branches (id, name, created_at) VALUES (?, ?, ?)`).bind(branchId, branchName, at),
-    env.DB.prepare(`INSERT INTO vp_departments (id, name, created_at) VALUES (?, ?, ?)`).bind(departmentId, departmentName, at),
+    env.DB.prepare(`INSERT INTO vp_branches (id, name, created_at) VALUES (?, ?, ?)`).bind(branchId, branch, at),
+    env.DB.prepare(`INSERT INTO vp_departments (id, name, created_at) VALUES (?, ?, ?)`).bind(departmentId, department, at),
     env.DB.prepare(
       `INSERT INTO vp_venues
          (id, name, normalized_name, address_line1, town_city, postcode, normalized_postcode,
           country_code, status, created_at, updated_at)
-       VALUES (?, 'Riverside Community Hall', 'riverside community hall', '1 River Road',
-               'London', 'SE1 6SD', 'SE16SD', 'GB', 'ACTIVE', ?, ?)`
-    ).bind(venueId, at, at)
+       VALUES (?, ?, ?, '1 River Road', 'London', ?, ?, 'GB', 'ACTIVE', ?, ?)`
+    ).bind(venueId, venue, normalizeVenueName(venue), pc, normalizePostcode(pc), at, at)
   ]);
-  return { branchId, departmentId, venueId };
+  return { branchId, departmentId, venueId, branchName: branch, venueName: venue };
+}
+
+/** Each test file starts its own numbering, so names stay predictable. */
+export function resetOrgCounter() {
+  orgCounter = 0;
 }
 
 /** A draft row plus an uploaded invoice document owned by the same form key. */
