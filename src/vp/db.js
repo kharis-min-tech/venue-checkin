@@ -85,3 +85,37 @@ export function inList(values) {
   const list = [...values];
   return { sql: list.length ? list.map(() => "?").join(", ") : "NULL", binds: list };
 }
+
+/**
+ * Numbered-parameter builder.
+ *
+ * The guarded statements in this feature mention the same value several times
+ * — a venue id and an invoice number appear in the SET list, in the guard, and
+ * in a correlated subquery. Repeating binds positionally is how an off-by-one
+ * bug gets written, so these statements use ?1-style parameters and this
+ * builder hands out the numbers:
+ *
+ *   const p = new Params();
+ *   `… WHERE venue_id = ${p.ref("venue", venueId)} … AND v2 = ${p.ref("venue", venueId)}`
+ *   env.DB.prepare(sql).bind(...p.values)
+ *
+ * `add` is a fresh parameter each time; `ref` reuses the one with that name, so
+ * a repeated value is bound once and can't drift out of step with its uses.
+ */
+export class Params {
+  constructor() {
+    this.values = [];
+    this.named = new Map();
+  }
+  add(value) {
+    this.values.push(value);
+    return `?${this.values.length}`;
+  }
+  ref(name, value) {
+    if (!this.named.has(name)) {
+      this.values.push(value);
+      this.named.set(name, this.values.length);
+    }
+    return `?${this.named.get(name)}`;
+  }
+}

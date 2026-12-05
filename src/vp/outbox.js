@@ -29,20 +29,26 @@ const STUCK_AFTER_MS = 10 * 60 * 1000;
  * `approved:<requestId>` or `payment:<paymentId>` — so a retry of the same
  * logical change doesn't send a second email.
  */
-export function queueStatement(env, { template, payload, to, toName, requestId, eventKey }) {
+export function queueStatement(env, { template, payload, to, toName, requestId, eventKey, onlyIf }) {
   if (!TEMPLATES[template]) throw new Error(`Unknown email template: ${template}`);
   const at = nowISO();
   const subject = TEMPLATES[template].subject(payload);
+  // Conditional for the same reason the audit entry is: a batch's statements
+  // all run, so an email mustn't be queued for a change that lost its race.
+  const guard = onlyIf ? `EXISTS (SELECT 1 FROM vp_requests WHERE id = ? AND last_op_id = ?)` : `1`;
+  const binds = [
+    uuid(), eventKey, template, requestId ?? null,
+    to, toName ?? null, subject, JSON.stringify(payload), at, at, at
+  ];
+  if (onlyIf) binds.push(onlyIf.requestId, onlyIf.opId);
   return env.DB.prepare(
     `INSERT INTO vp_outbox
        (id, event_key, template, request_id, to_email, to_name, subject, payload,
         status, next_attempt_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?
+      WHERE ${guard}
      ON CONFLICT (event_key) DO NOTHING`
-  ).bind(
-    uuid(), eventKey, template, requestId ?? null,
-    to, toName ?? null, subject, JSON.stringify(payload), at, at, at
-  );
+  ).bind(...binds);
 }
 
 /**

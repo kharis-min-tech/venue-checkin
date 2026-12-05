@@ -13,14 +13,24 @@
     "db:migrate:remote": "wrangler d1 execute venue-checkin-db --remote --file=./migrations/001_requisition_quantity_and_value_check.sql",
     "db:migrate:total-cost:local": "wrangler d1 execute venue-checkin-db --local --file=./migrations/002_requisition_total_cost.sql",
     "db:migrate:total-cost:remote": "wrangler d1 execute venue-checkin-db --remote --file=./migrations/002_requisition_total_cost.sql",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "vp:ddl": "node scripts/vp-ddl.mjs",
     "vp:migrate:local": "wrangler d1 execute venue-checkin-db --local --file=./migrations/003_venue_payments.sql",
     "vp:migrate:remote": "wrangler d1 execute venue-checkin-db --remote --file=./migrations/003_venue_payments.sql"
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.9.14",
+    "vitest": "^3.2.7",
     "wrangler": "^4.40.0"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20"
+  },
+  "allowScripts": {
+    "workerd@1.20251011.0": true,
+    "workerd@1.20261006.1": true,
+    "esbuild@0.25.4": true,
+    "esbuild@0.28.2": true
   }
 }

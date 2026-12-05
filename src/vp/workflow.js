@@ -14,9 +14,15 @@ const T = {
   respond_info: { from: ["INFORMATION_REQUIRED"], to: ["UNDER_REVIEW"] },
   approve:      { from: ["SUBMITTED", "UNDER_REVIEW"], to: ["APPROVED"] },
   reject:       { from: ["SUBMITTED", "UNDER_REVIEW", "INFORMATION_REQUIRED"], to: ["REJECTED"] },
-  cancel:       { from: ["SUBMITTED", "UNDER_REVIEW", "INFORMATION_REQUIRED", "APPROVED"], to: ["CANCELLED"] },
+  // Partly paid can still be cancelled: a booking sometimes falls through
+  // after a deposit has gone out. Fully paid cannot — reverse the payment
+  // first, which is a correction, not a cancellation.
+  cancel:       { from: ["SUBMITTED", "UNDER_REVIEW", "INFORMATION_REQUIRED", "APPROVED", "PARTIALLY_PAID"], to: ["CANCELLED"] },
   payment:      { from: ["APPROVED", "PARTIALLY_PAID"], to: ["APPROVED", "PARTIALLY_PAID", "PAID"] },
-  correction:   { from: ["PARTIALLY_PAID", "PAID"], to: ["APPROVED", "PARTIALLY_PAID", "PAID"] }
+  // APPROVED is included because a payment that has been reversed in full
+  // leaves the request approved again, and its other payments may still need
+  // correcting.
+  correction:   { from: ["APPROVED", "PARTIALLY_PAID", "PAID"], to: ["APPROVED", "PARTIALLY_PAID", "PAID"] }
 };
 
 const ACTION_PAST = {

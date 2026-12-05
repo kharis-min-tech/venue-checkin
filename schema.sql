@@ -243,22 +243,47 @@ CREATE TABLE IF NOT EXISTS vp_requests (
 
   cloned_from_id         TEXT,
   -- Optimistic-locking counter, bumped on every write. With no row locks it
-  -- is how a stale edit is refused.
+  -- is how a stale edit is refused: every change says which version it read.
   version                INTEGER NOT NULL DEFAULT 1,
+  -- A fresh id stamped by whichever statement last changed this row.
+  --
+  -- The version alone can't identify WHOSE change applied: two people acting at
+  -- the same moment both read version N and both compute N+1, so after the
+  -- winner commits, the loser's "did my change apply?" test would wrongly say
+  -- yes — and because a D1 batch can't be aborted from JavaScript, the loser's
+  -- ledger line, audit entry and email would all be written for a change that
+  -- never happened. This column is unique per attempt, so every dependent
+  -- statement in a batch can ask the one question that matters: was it mine?
+  last_op_id             TEXT,
 
   created_at             TEXT    NOT NULL,
   updated_at             TEXT    NOT NULL,
 
-  -- paid <= approved <= requested <= invoice total
-  CHECK (requested_pence IS NULL OR invoice_total_pence IS NULL OR requested_pence <= invoice_total_pence),
-  CHECK (approved_pence  IS NULL OR requested_pence     IS NULL OR approved_pence  <= requested_pence),
+  -- paid <= approved <= requested <= invoice total.
+  -- The two cross-field rungs are exempt while the row is a DRAFT: a draft is
+  -- saved as the person types, and a half-filled form must not be refused by
+  -- the database. They bind from SUBMITTED onwards, which is the point at
+  -- which the figures mean anything — and submission itself is guarded against
+  -- the invoice total across ALL requests (see src/vp/invoices.js), which is
+  -- the rule a single-row CHECK can't express anyway.
+  CHECK (status = 'DRAFT' OR requested_pence IS NULL OR invoice_total_pence IS NULL OR requested_pence <= invoice_total_pence),
+  CHECK (status = 'DRAFT' OR approved_pence  IS NULL OR requested_pence     IS NULL OR approved_pence  <= requested_pence),
+  -- Never exempt: a payment can only ever exist against an approved amount.
   CHECK (paid_pence = 0 OR (approved_pence IS NOT NULL AND paid_pence <= approved_pence)),
   CHECK (booking_start_date IS NULL OR booking_end_date IS NULL OR booking_end_date >= booking_start_date),
-  -- VPR-YYYY-NNNNN with five or more digits (SQLite GLOB has no {n,} quantifier,
-  -- so the tail is checked for stray non-digits separately).
+  -- VPR-YYYY-NNNNN with five or more digits.
+  --
+  -- Checked piece by piece rather than with one pattern, because D1's SQLite
+  -- refuses any LIKE or GLOB pattern longer than 50 characters ("LIKE or GLOB
+  -- pattern too complex") and the single pattern for this format is 51. Each
+  -- piece below is well inside that limit, and together they are exactly
+  -- ^VPR-d{4}-d{5,}$ — length >= 14 is what requires the five digits.
   CHECK (reference IS NULL OR (
-           reference GLOB 'VPR-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9]*'
-           AND substr(reference, 10) NOT GLOB '*[^0-9]*')),
+               length(reference) >= 14
+           AND substr(reference, 1, 4)  = 'VPR-'
+           AND substr(reference, 5, 4)  GLOB '[0-9][0-9][0-9][0-9]'
+           AND substr(reference, 9, 1)  = '-'
+           AND substr(reference, 10)    NOT GLOB '*[^0-9]*')),
   -- Anything past Draft must have a reference.
   CHECK (status = 'DRAFT' OR reference IS NOT NULL)
 );
@@ -508,7 +533,10 @@ WHEN NEW.status <> OLD.status AND NOT (
   OR (OLD.status = 'UNDER_REVIEW'         AND NEW.status IN ('INFORMATION_REQUIRED', 'APPROVED', 'REJECTED', 'CANCELLED'))
   OR (OLD.status = 'INFORMATION_REQUIRED' AND NEW.status IN ('UNDER_REVIEW', 'REJECTED', 'CANCELLED'))
   OR (OLD.status = 'APPROVED'             AND NEW.status IN ('PARTIALLY_PAID', 'PAID', 'CANCELLED'))
-  OR (OLD.status = 'PARTIALLY_PAID'       AND NEW.status IN ('APPROVED', 'PAID'))
+  -- Partly paid can still be cancelled: a booking sometimes falls through
+  -- after a deposit has gone out. What is left of the commitment is released
+  -- to the ledger; the deposit stays recorded as spent.
+  OR (OLD.status = 'PARTIALLY_PAID'       AND NEW.status IN ('APPROVED', 'PAID', 'CANCELLED'))
   OR (OLD.status = 'PAID'                 AND NEW.status IN ('APPROVED', 'PARTIALLY_PAID'))
 )
 BEGIN SELECT RAISE(ABORT, 'Invalid status change'); END;

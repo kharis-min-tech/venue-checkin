@@ -86,7 +86,18 @@ export function similarity(a, b) {
   return shared / (A.size + B.size - shared);
 }
 
+/**
+ * The longest search text allowed into a LIKE pattern.
+ *
+ * D1's SQLite refuses any LIKE or GLOB pattern longer than 50 characters
+ * ("LIKE or GLOB pattern too complex"), so text from a search box is capped
+ * before it gets there. Without this, a long paste in the search field would
+ * surface as a database error rather than simply no results.
+ */
+export const MAX_LIKE_TEXT = 40;
+
 /** A LIKE pattern with SQLite's wildcards escaped (used with ESCAPE '\'). */
 export function likePattern(q) {
-  return `%${String(q ?? "").replace(/[%_\\]/g, (m) => "\\" + m)}%`;
+  const text = String(q ?? "").slice(0, MAX_LIKE_TEXT).replace(/[%_\\]/g, (m) => "\\" + m);
+  return `%${text}%`;
 }
