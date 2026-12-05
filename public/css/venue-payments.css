@@ -1,0 +1,427 @@
+/*
+ * Venue Payments — loaded after /css/styles.css, which it extends rather than
+ * replaces. Everything here is either new (charts, the dashboard grid, the
+ * timeline, the slide-over) or a vp- prefixed variant, so no existing page can
+ * be affected by it.
+ *
+ * Nothing scrolls horizontally at 390px. Every table that can't shrink is
+ * wrapped in .table-scroll (which styles.css already provides) and every grid
+ * collapses to one column. The charts scale with their container rather than
+ * assuming a width.
+ */
+
+:root {
+  /* The visualisation palette, from the reference implementation. The three
+     money series read as one family: light for asked, mid for approved, dark
+     for actually paid, so "paid" is always the most solid thing on a chart. */
+  --viz-requested: #ab9cee;
+  --viz-approved: #7d64e0;
+  --viz-paid: #4d33b6;
+  --viz-accent: #5d3fd3;
+  --viz-context: #9a9aa2;
+  --viz-scheduled: #e2a22a;
+  --viz-critical: #dc3c3d;
+
+  --viz-grid: #ececec;
+  --viz-ink: #1a1c1c;
+}
+
+/* ───────────────────────────── forms ───────────────────────────── */
+
+/* styles.css styles inputs by their type attribute, and `input[type="text"]`
+   does not match an input with no type attribute at all — it only behaves as
+   text, it isn't written as text. Rather than sprinkle type="text" through
+   markup that is mostly built in JavaScript, the same base styling is given
+   to a typeless input here. This file is only loaded on the venue payments
+   pages, so no other page can be reached by it. */
+input:not([type]) {
+  width: 100%;
+  padding: 11px 13px;
+  font-size: 1rem;
+  font-family: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--input-line);
+  border-radius: var(--radius-sm);
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+input:not([type]):focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.field.invalid input:not([type]) { border-color: var(--danger); }
+
+/* ───────────────────────────── layout ───────────────────────────── */
+
+.vp-wrap { max-width: 1180px; }
+
+.vp-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 18px;
+}
+.vp-bar .vp-bar-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.vp-who {
+  font-size: .84rem; color: var(--ink-soft);
+  display: inline-flex; align-items: center; gap: 7px;
+}
+.vp-who strong { color: var(--ink); font-weight: 700; }
+
+/* The filter row above the dashboard and the queue. */
+.vp-filters {
+  display: grid; gap: 12px; margin-bottom: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: end;
+}
+.vp-filters label { margin: 0 0 5px; }
+.vp-filters .vp-filter-acts { display: flex; gap: 8px; align-items: end; }
+
+/* ───────────────────────────── cards ───────────────────────────── */
+
+.vp-cards {
+  display: grid; gap: 12px; margin-bottom: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.vp-card {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 15px 16px;
+  box-shadow: var(--shadow-sm); text-align: left;
+  display: flex; flex-direction: column; gap: 4px;
+  font-family: inherit; cursor: pointer; width: 100%;
+  transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.vp-card:hover { border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+.vp-card:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+.vp-card:active { transform: translateY(1px); }
+.vp-card-label {
+  font-size: .72rem; text-transform: uppercase; letter-spacing: .04em;
+  font-weight: 700; color: var(--ink-soft);
+}
+.vp-card-value { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+.vp-card-help { font-size: .8rem; color: var(--ink-soft); }
+.vp-card-change { font-size: .8rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+.vp-card-change.up { color: var(--danger-700); }     /* spending more is not good news */
+.vp-card-change.down { color: var(--success-700); }
+.vp-card-change.flat { color: var(--ink-soft); }
+.vp-card-change .vp-vs { color: var(--ink-soft); font-weight: 500; }
+
+/* ───────────────────────────── sections ───────────────────────────── */
+
+.vp-section { margin-bottom: 22px; }
+.vp-section-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.vp-section-head h2 { font-size: 1.05rem; margin: 0; letter-spacing: -0.01em; }
+.vp-section-head p { margin: 2px 0 0; font-size: .85rem; color: var(--ink-soft); }
+
+.vp-grid-2 { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+@media (max-width: 860px) { .vp-grid-2 { grid-template-columns: 1fr; } }
+
+/* ───────────────────────────── charts ───────────────────────────── */
+
+.vp-chart { position: relative; }
+.vp-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+.vp-chart-legend {
+  display: flex; gap: 14px; flex-wrap: wrap;
+  font-size: .82rem; color: var(--ink-soft); margin-bottom: 10px;
+}
+.vp-chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.vp-chart-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+
+.vp-bar-hit { cursor: pointer; }
+.vp-bar-hit:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.vp-chart-axis { font-size: 11px; fill: var(--ink-soft); }
+.vp-chart-grid { stroke: var(--viz-grid); stroke-width: 1; }
+.vp-chart-zero { stroke: #d6d6db; stroke-width: 1; }
+
+/* The tooltip is a real element, not a title attribute, so it works for a
+   keyboard user tabbing through the columns as well as for a mouse. */
+.vp-tip {
+  position: absolute; z-index: 30; pointer-events: none;
+  background: var(--ink); color: #fff; border-radius: var(--radius-sm);
+  padding: 8px 10px; font-size: .8rem; line-height: 1.45;
+  box-shadow: 0 8px 24px rgba(26, 28, 28, .18);
+  opacity: 0; transition: opacity .12s; max-width: 260px;
+}
+.vp-tip.show { opacity: 1; }
+.vp-tip strong { display: block; font-weight: 700; margin-bottom: 3px; }
+.vp-tip .vp-tip-row { display: flex; justify-content: space-between; gap: 12px; white-space: nowrap; }
+.vp-tip .vp-tip-row i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 5px; }
+
+/* "Show as a table" — the same figures, for anybody a chart doesn't serve. */
+.vp-as-table { margin-top: 10px; }
+.vp-as-table > summary {
+  cursor: pointer; font-size: .82rem; font-weight: 600; color: var(--primary);
+  list-style: none; display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 2px; border-radius: 4px;
+}
+.vp-as-table > summary::-webkit-details-marker { display: none; }
+.vp-as-table > summary::before { content: "▸"; font-size: .7rem; }
+.vp-as-table[open] > summary::before { content: "▾"; }
+.vp-as-table > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ───────────────────────────── tables ───────────────────────────── */
+
+.vp-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.vp-table th, .vp-table td {
+  text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.vp-table th {
+  font-size: .72rem; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--ink-soft); font-weight: 700; white-space: nowrap;
+  background: var(--secondary); position: sticky; top: 0;
+}
+.vp-table tbody tr:hover { background: var(--primary-tint); }
+.vp-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vp-table tfoot td {
+  font-weight: 700; border-top: 2px solid var(--line); border-bottom: none;
+  background: var(--secondary);
+}
+.vp-table .vp-row-head { font-weight: 600; white-space: nowrap; }
+
+/* A figure you can click to see what it's made of. */
+.vp-drill {
+  background: none; border: none; padding: 1px 3px; margin: -1px -3px;
+  font: inherit; font-variant-numeric: tabular-nums; color: inherit;
+  cursor: pointer; border-radius: 4px; text-decoration: underline;
+  text-decoration-color: var(--primary-tint-2); text-underline-offset: 3px;
+}
+.vp-drill:hover { background: var(--primary-tint); color: var(--primary-700); }
+.vp-drill:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.vp-drill[data-zero="1"] { color: var(--ink-soft); text-decoration: none; cursor: default; }
+.vp-drill[data-zero="1"]:hover { background: none; color: var(--ink-soft); }
+
+/* ───────────────────────────── the queue ───────────────────────────── */
+
+.vp-row {
+  display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap;
+  padding: 13px 0; border-bottom: 1px solid var(--line);
+  width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0;
+  text-align: left; font: inherit; color: inherit; cursor: pointer;
+}
+.vp-row:last-child { border-bottom: none; }
+.vp-row:hover { background: var(--primary-tint); }
+.vp-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.vp-row-main { flex: 1 1 260px; min-width: 0; }
+.vp-row-title { font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vp-row-meta { font-size: .84rem; color: var(--ink-soft); margin-top: 3px; }
+.vp-row-money { text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+.vp-row-money .vp-amount { font-weight: 800; letter-spacing: -0.01em; }
+.vp-row-money .vp-of { font-size: .8rem; color: var(--ink-soft); }
+@media (max-width: 520px) {
+  .vp-row-money { text-align: left; }
+}
+
+.vp-ref {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .86rem; letter-spacing: .01em;
+}
+
+/* Status badges, extending the existing .badge. */
+.badge--vp-draft { background: var(--muted); color: var(--ink-soft); }
+.badge--vp-pending { background: var(--primary-tint-2); color: var(--primary-700); }
+.badge--vp-action { background: var(--accent-tint); color: var(--accent-700); }
+.badge--vp-approved { background: var(--success-tint); color: var(--success-700); }
+.badge--vp-paid { background: var(--success); color: #fff; }
+.badge--vp-refused { background: var(--danger-tint); color: var(--danger-700); }
+
+.vp-due { font-size: .78rem; font-weight: 700; }
+.vp-due--overdue { color: var(--danger-700); }
+.vp-due--soon { color: var(--accent-700); }
+
+.vp-flag {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: .74rem; font-weight: 700; color: var(--danger-700);
+  background: var(--danger-tint); border: 1px solid #fecdd3;
+  padding: 2px 8px; border-radius: 999px;
+}
+
+/* ───────────────────────────── the slide-over ───────────────────────────── */
+
+.vp-scrim {
+  position: fixed; inset: 0; background: rgba(26, 28, 28, .42);
+  opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 40;
+}
+.vp-scrim.show { opacity: 1; pointer-events: auto; }
+
+.vp-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(680px, 100%);
+  background: var(--bg); z-index: 41; overflow-y: auto;
+  transform: translateX(100%); transition: transform .22s ease-out;
+  box-shadow: -8px 0 32px rgba(26, 28, 28, .14);
+  display: flex; flex-direction: column;
+}
+.vp-panel.show { transform: translateX(0); }
+.vp-panel-head {
+  position: sticky; top: 0; z-index: 2; background: var(--surface);
+  border-bottom: 1px solid var(--line); padding: 14px 18px;
+  display: flex; align-items: flex-start; gap: 12px;
+}
+.vp-panel-head h2 { margin: 0; font-size: 1.05rem; letter-spacing: -0.01em; }
+.vp-panel-head p { margin: 3px 0 0; font-size: .84rem; color: var(--ink-soft); }
+.vp-panel-body { padding: 16px 18px 40px; }
+.vp-panel-close {
+  margin-left: auto; flex: none; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink-soft);
+  width: 34px; height: 34px; border-radius: var(--radius-sm);
+  cursor: pointer; font-size: 1.1rem; line-height: 1; display: grid; place-items: center;
+}
+.vp-panel-close:hover { background: var(--muted); color: var(--ink); }
+
+/* ───────────────────────────── detail view ───────────────────────────── */
+
+.vp-dl { display: grid; grid-template-columns: minmax(130px, 34%) 1fr; gap: 1px 14px; font-size: .9rem; }
+.vp-dl dt { color: var(--ink-soft); padding: 6px 0; }
+.vp-dl dd { margin: 0; padding: 6px 0; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
+@media (max-width: 440px) {
+  .vp-dl { grid-template-columns: 1fr; gap: 0; }
+  .vp-dl dt { padding-bottom: 0; font-size: .8rem; }
+  .vp-dl dd { padding-top: 2px; padding-bottom: 10px; }
+}
+
+.vp-money-grid {
+  display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  margin: 4px 0 6px;
+}
+.vp-money-cell {
+  background: var(--secondary); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 10px 12px;
+}
+.vp-money-cell .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); font-weight: 700; }
+.vp-money-cell .v { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.vp-money-cell--paid { background: var(--success-tint); border-color: #c9efdd; }
+.vp-money-cell--paid .v { color: var(--success-700); }
+.vp-money-cell--owing { background: var(--accent-tint); border-color: #fde9ab; }
+.vp-money-cell--owing .v { color: var(--accent-700); }
+
+/* A progress bar for how much of an approval has been paid. */
+.vp-progress { height: 8px; border-radius: 999px; background: var(--muted); overflow: hidden; margin-top: 8px; }
+.vp-progress > i { display: block; height: 100%; background: var(--success); border-radius: 999px; }
+
+/* ───────────────────────────── the timeline ───────────────────────────── */
+
+.vp-timeline { list-style: none; margin: 0; padding: 0 0 0 22px; position: relative; }
+.vp-timeline::before {
+  content: ""; position: absolute; left: 5px; top: 6px; bottom: 6px;
+  width: 2px; background: var(--line);
+}
+.vp-tl-item { position: relative; padding: 0 0 16px; }
+.vp-tl-item::before {
+  content: ""; position: absolute; left: -22px; top: 5px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--primary);
+}
+.vp-tl-item[data-kind="payment"]::before { border-color: var(--success); }
+.vp-tl-item[data-kind="refused"]::before { border-color: var(--danger); }
+.vp-tl-item[data-kind="note"]::before { border-color: var(--viz-context); }
+.vp-tl-when { font-size: .78rem; color: var(--ink-soft); }
+.vp-tl-what { font-size: .9rem; margin-top: 1px; }
+.vp-tl-what strong { font-weight: 700; }
+.vp-tl-body {
+  margin-top: 6px; padding: 9px 11px; background: var(--secondary);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  font-size: .88rem; white-space: pre-wrap; overflow-wrap: break-word;
+}
+.vp-tl-body--internal { background: var(--accent-tint); border-color: #fde9ab; }
+
+/* ───────────────────────────── documents ───────────────────────────── */
+
+.vp-docs { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.vp-doc {
+  display: flex; align-items: center; gap: 10px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 9px 11px; background: var(--surface); font-size: .88rem;
+}
+.vp-doc-ic { flex: none; color: var(--primary); display: grid; place-items: center; }
+.vp-doc-main { flex: 1 1 auto; min-width: 0; }
+.vp-doc-name { font-weight: 600; overflow-wrap: break-word; }
+.vp-doc-meta { font-size: .78rem; color: var(--ink-soft); margin-top: 1px; }
+.vp-doc-acts { flex: none; display: flex; gap: 6px; }
+.vp-doc--quarantine { border-color: #fde9ab; background: var(--accent-tint); }
+.vp-doc--superseded { opacity: .6; }
+
+/* The drop zone on the public form. */
+.vp-drop {
+  border: 1.5px dashed var(--input-line); border-radius: var(--radius);
+  padding: 20px 16px; text-align: center; background: var(--surface);
+  cursor: pointer; transition: border-color .15s, background .15s;
+}
+.vp-drop:hover, .vp-drop.over { border-color: var(--primary); background: var(--primary-tint); }
+.vp-drop:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+.vp-drop-title { font-weight: 700; font-size: .95rem; }
+.vp-drop-sub { font-size: .82rem; color: var(--ink-soft); margin-top: 3px; }
+.field.invalid .vp-drop { border-color: var(--danger); }
+
+/* ───────────────────────────── the venue picker ───────────────────────────── */
+
+.vp-combo { position: relative; }
+.vp-combo-list {
+  list-style: none; margin: 4px 0 0; padding: 4px;
+  position: absolute; left: 0; right: 0; z-index: 20;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  max-height: 260px; overflow-y: auto;
+}
+.vp-combo-list[hidden] { display: none; }
+.vp-combo-opt {
+  padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; font-size: .9rem;
+}
+.vp-combo-opt:hover, .vp-combo-opt[aria-selected="true"] { background: var(--primary-tint); }
+.vp-combo-opt .vp-combo-name { font-weight: 600; }
+.vp-combo-opt .vp-combo-sub { font-size: .8rem; color: var(--ink-soft); }
+.vp-combo-opt--add { color: var(--primary); font-weight: 700; border-top: 1px solid var(--line); border-radius: 0; }
+
+/* ───────────────────────────── misc ───────────────────────────── */
+
+.vp-link-box {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  background: var(--primary-tint); border: 1px solid var(--primary-tint-2);
+  border-radius: var(--radius); padding: 11px 13px; margin: 12px 0;
+}
+.vp-link-box code {
+  flex: 1 1 240px; min-width: 0; font-size: .82rem; overflow-wrap: anywhere;
+  color: var(--primary-700);
+}
+
+.vp-chips { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 14px; }
+.vp-chip {
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft);
+  border-radius: 999px; padding: 6px 13px; font-size: .84rem; font-weight: 600;
+  cursor: pointer; font-family: inherit;
+}
+.vp-chip:hover { color: var(--ink); border-color: var(--input-line); }
+.vp-chip.on { background: var(--primary-tint); border-color: var(--primary-tint-2); color: var(--primary-700); }
+.vp-chip .n { font-weight: 800; }
+
+.vp-split { display: flex; gap: 10px; flex-wrap: wrap; }
+.vp-split > * { flex: 1 1 160px; }
+
+.vp-hint-box {
+  background: var(--secondary); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 11px 13px;
+  font-size: .86rem; color: var(--ink-soft); line-height: 1.5;
+}
+
+.vp-sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+.vp-busy { opacity: .55; pointer-events: none; }
+
+/* ───────────────────── the public request form ───────────────────── */
+
+/* "Step 2 of 5" above each card's heading. styles.css's .step-num is a 22px
+   badge holding a single digit; this is a line of words, so it needs its own
+   class rather than being forced through that one. */
+.vp-step {
+  margin: 0 0 4px;
+  font-size: .72rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--primary-700);
+}

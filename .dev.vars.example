@@ -39,3 +39,17 @@ REQUISITION_NOTIFY_EMAIL="Office@kharis.org"
 # Optional: an SES configuration set, so bounces/complaints are tracked
 # separately for this app. Leave unset to use the identity's default.
 # SES_CONFIGURATION_SET=""
+
+# --- Venue Payments --------------------------------------------------------
+# Passcode for the /venue-payments/admin area (the finance side: review,
+# approve, record payments, the dashboard). The request form itself is public.
+# Whoever signs in also types their name, and that name is recorded against
+# every approval and payment they make.
+#
+# Changing this passcode signs everyone out immediately, because a fingerprint
+# of it is baked into the session cookie.
+VENUE_PAYMENTS_PASSCODE="change-me-venue-payments-admin"
+
+# Non-secret; also set in wrangler.jsonc "vars" for production.
+VENUE_PAYMENTS_FINANCE_EMAIL="Finance@kharis.org"
+VENUE_PAYMENTS_BASE_URL="http://localhost:8787"

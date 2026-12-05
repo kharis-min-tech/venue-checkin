@@ -17,6 +17,11 @@
   "vars": {
     // Where new requisitions are emailed. Change it here and redeploy.
     "REQUISITION_NOTIFY_EMAIL": "Office@kharis.org",
+    // Where new venue payment requests and the daily due/overdue summary go.
+    "VENUE_PAYMENTS_FINANCE_EMAIL": "Finance@kharis.org",
+    // Used only for links in emails sent by the cron (the daily reminder),
+    // which have no incoming request to take an origin from.
+    "VENUE_PAYMENTS_BASE_URL": "https://visit-spurgeons-centre.kharis.org",
     // Must be an identity verified in SES, in AWS_REGION.
     "EMAIL_FROM": "\"Kharis Church\" <noreply@kharis.org>",
     "AWS_REGION": "eu-west-2"
@@ -33,6 +38,16 @@
       "binding": "DB",
       "database_name": "venue-checkin-db",
       "database_id": "2ac210de-fe37-4d70-beae-cacd2ac65402"
+    }
+  ],
+  // Invoices and supporting documents for venue payments. Create the bucket
+  // once with `npx wrangler r2 bucket create venue-payments-files`. Files are
+  // never served from the bucket directly — only through the Worker, on a
+  // short-lived signed link. See the README.
+  "r2_buckets": [
+    {
+      "binding": "VP_FILES",
+      "bucket_name": "venue-payments-files"
     }
   ]
 }

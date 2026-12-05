@@ -5,6 +5,11 @@ import {
   hmToMin, slotKey, slotLabel, labelFromKey, poundsToPence, formatPence, reqTotalPence
 } from "./util.js";
 import { notifyNewRequisition } from "./req-notify.js";
+// Venue Payments owns its own routing table, tables (all vp_ prefixed), cookie
+// and R2 bucket. It is wired in below with a handful of lines and changes
+// nothing about the routes above it.
+import { vpApi } from "./vp/router.js";
+import { vpCron } from "./vp/cron.js";
 
 // ---- Late / no-show helpers ----
 const slotStartMin = (slotKeyStr) => hmToMin(String(slotKeyStr).split("-")[0]);
@@ -129,7 +134,21 @@ export default {
         return handleReqAdminRoutes(request, env, url, pathname, method);
       }
 
+      // --- Venue Payments: public request form, tracking links and the
+      //     finance admin area. Its own passcode, cookie and gate live in
+      //     src/vp/ ; see src/vp/router.js for the routing table. ---
+      if (pathname.startsWith("/api/vp/")) return vpApi(request, env, ctx, url);
+
       if (pathname.startsWith("/api/")) return json({ error: "Not found" }, 404);
+
+      // A tracking link carries its token in the path, so every one of them is
+      // a different URL. Serve the one static page behind all of them; the
+      // page reads the token from location and asks the API for the request.
+      if (/^\/venue-payments\/track\/[A-Za-z0-9_-]{43}\/?$/.test(pathname)) {
+        // The folder URL, not ".../index.html": the assets handler redirects
+        // an explicit index.html to its folder, which would lose the token.
+        return env.ASSETS.fetch(new Request(new URL("/venue-payments/track/", url), request));
+      }
 
       // --- Static assets (booking form, staff dashboard, css, js) ---
       return env.ASSETS.fetch(request);
@@ -144,6 +163,14 @@ export default {
     ctx.waitUntil(expireNoShows(env).then(
       n => { if (n) console.log(`Auto-cancelled ${n} no-show booking(s).`); },
       err => console.error("expireNoShows failed:", err)
+    ));
+
+    // Venue Payments: drain the email outbox, sweep expired rate limits and
+    // send the daily due-soon/overdue reminder. Kept as a separate waitUntil
+    // so a failure here cannot stop the no-show sweep above, or vice versa.
+    ctx.waitUntil(vpCron(env).then(
+      r => { if (r.sent || r.failed) console.log(`Venue Payments: sent ${r.sent}, failed ${r.failed}.`); },
+      err => console.error("vpCron failed:", err)
     ));
   }
 };

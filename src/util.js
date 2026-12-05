@@ -141,14 +141,19 @@ export function timingSafeEqual(a, b) {
   return result === 0;
 }
 
-// opts: { ttlMs, scope }. A `scope` (e.g. "req") is baked into the token so a
-// session minted for one area can't be replayed as another. Back-compat: called
-// with no opts it behaves exactly as before (12h, no scope) — the staff portal.
+// opts: { ttlMs, scope, extra }. A `scope` (e.g. "req") is baked into the token
+// so a session minted for one area can't be replayed as another. `extra` adds
+// further signed claims — venue payments puts the admin's typed name and a
+// fingerprint of the passcode there, so rotating the passcode signs everyone
+// out. Back-compat: called with no opts it behaves exactly as before (12h, no
+// scope) — the staff portal.
 export async function createSession(secret, opts = {}) {
   const ttlMs = typeof opts === "number" ? opts : (opts.ttlMs ?? 12 * 60 * 60 * 1000);
   const scope = (opts && typeof opts === "object") ? opts.scope : undefined;
   const role  = (opts && typeof opts === "object") ? opts.role : undefined;
-  const claims = { exp: Date.now() + ttlMs };
+  const extra = (opts && typeof opts === "object") ? opts.extra : undefined;
+  // exp/scope/role are written last, so an `extra` claim can never overwrite them.
+  const claims = { ...(extra && typeof extra === "object" ? extra : {}), exp: Date.now() + ttlMs };
   if (scope) claims.scope = scope;
   if (role) claims.role = role;
   const payload = b64url(encoder.encode(JSON.stringify(claims)));
