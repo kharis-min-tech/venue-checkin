@@ -1,0 +1,152 @@
+/**
+ * Admin-editable settings. Ported from the reference's src/lib/settings.ts.
+ *
+ * Each setting has a default here, a type, and a label for the admin screen.
+ * Only the defaults live in code — a changed value is a row in vp_settings, so
+ * finance can adjust these without a deploy.
+ *
+ * Secrets are NOT settings. VENUE_PAYMENTS_PASSCODE stays a Worker secret and
+ * is changed with `wrangler secret put`; the settings screen shows that
+ * command rather than offering a field.
+ */
+import { all, first, uuid } from "./db.js";
+import { nowISO } from "../util.js";
+
+export const SETTING_DEFS = {
+  financeTeamEmail: {
+    type: "email",
+    label: "Finance team email",
+    help: "Where new submissions and the daily reminder are sent. Defaults to VENUE_PAYMENTS_FINANCE_EMAIL in wrangler.jsonc."
+  },
+  maxUploadMb: {
+    type: "int", min: 1, max: 50, default: 20,
+    label: "Maximum file size (MB)",
+    help: "Per uploaded file."
+  },
+  financialYearStartMonth: {
+    type: "int", min: 1, max: 12, default: 1,
+    label: "Financial year starts in",
+    help: "Used for the year-to-date figures and the 12-month breakdown."
+  },
+  dueSoonDays: {
+    type: "int", min: 1, max: 60, default: 7,
+    label: "“Due soon” means within (days)",
+    help: "Also decides who appears in the daily reminder email."
+  },
+  allowSelfApproval: {
+    type: "bool", default: false,
+    label: "Allow approving your own request",
+    help: "Off by default: a request submitted under the same name as the signed-in admin can't be approved by them."
+  },
+  notifyFinanceOnSubmit: {
+    type: "bool", default: true,
+    label: "Email finance on every submission",
+    help: "Turn off to rely on the review queue and the daily reminder instead."
+  },
+  reminderHour: {
+    type: "int", min: 0, max: 23, default: 8,
+    label: "Send the daily reminder at (hour, UK time)",
+    help: "The due-soon and overdue summary for the finance team."
+  },
+  duplicateWindowDays: {
+    type: "int", min: 1, max: 365, default: 30,
+    label: "Look for duplicates within (days)",
+    help: "How far back the same venue, date and amount counts as a possible duplicate."
+  },
+  venueSimilarityThreshold: {
+    type: "decimal", min: 0.2, max: 0.95, default: 0.45,
+    label: "Flag similar venue names above",
+    help: "0 to 1. Lower catches more possible duplicates and asks more questions."
+  }
+};
+
+/** Defaults, with the ones that come from wrangler.jsonc filled in. */
+export function defaultSettings(env) {
+  const out = {};
+  for (const [key, def] of Object.entries(SETTING_DEFS)) out[key] = def.default;
+  out.financeTeamEmail = (env && env.VENUE_PAYMENTS_FINANCE_EMAIL) || "";
+  return out;
+}
+
+function coerce(def, raw) {
+  if (def.type === "bool") return raw === true || raw === 1 || raw === "1" || raw === "true";
+  if (def.type === "int") {
+    const n = Math.round(Number(raw));
+    if (!Number.isFinite(n) || n < def.min || n > def.max) return undefined;
+    return n;
+  }
+  if (def.type === "decimal") {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < def.min || n > def.max) return undefined;
+    return Math.round(n * 100) / 100;
+  }
+  const s = String(raw ?? "").trim().slice(0, 200);
+  if (def.type === "email" && s && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return undefined;
+  return s;
+}
+
+/** Every setting, defaults overlaid with whatever is stored. */
+export async function getSettings(env) {
+  const out = defaultSettings(env);
+  for (const row of await all(env, `SELECT key, value FROM vp_settings`)) {
+    const def = SETTING_DEFS[row.key];
+    if (!def) continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(row.value);
+    } catch {
+      continue;
+    }
+    const value = coerce(def, parsed);
+    if (value !== undefined) out[row.key] = value;
+  }
+  return out;
+}
+
+/**
+ * Validate a map of changes. Returns { values, fields } — values holds only
+ * the settings that actually changed, so the audit log records real edits.
+ */
+export async function prepareSettingsUpdate(env, raw) {
+  const current = await getSettings(env);
+  const values = {};
+  const fields = {};
+  for (const [key, def] of Object.entries(SETTING_DEFS)) {
+    if (!Object.prototype.hasOwnProperty.call(raw, key)) continue;
+    const value = coerce(def, raw[key]);
+    if (value === undefined) {
+      fields[key] =
+        def.type === "email" ? "Enter a valid email address"
+        : def.type === "decimal" ? `Enter a number between ${def.min} and ${def.max}`
+        : `Enter a whole number between ${def.min} and ${def.max}`;
+      continue;
+    }
+    if (value !== current[key]) values[key] = value;
+  }
+  return { values, fields, current, ok: Object.keys(fields).length === 0 };
+}
+
+/** Statements that store the changed settings, for inclusion in a batch. */
+export function settingsStatements(env, values, adminName) {
+  const at = nowISO();
+  return Object.entries(values).map(([key, value]) =>
+    env.DB.prepare(
+      `INSERT INTO vp_settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
+    ).bind(key, JSON.stringify(value), at, adminName)
+  );
+}
+
+/** One setting, without loading them all — used by the cron handler. */
+export async function getSetting(env, key) {
+  const row = await first(env, `SELECT value FROM vp_settings WHERE key = ?`, key);
+  if (!row) return defaultSettings(env)[key];
+  try {
+    const value = coerce(SETTING_DEFS[key], JSON.parse(row.value));
+    return value === undefined ? defaultSettings(env)[key] : value;
+  } catch {
+    return defaultSettings(env)[key];
+  }
+}
+
+export { uuid };
