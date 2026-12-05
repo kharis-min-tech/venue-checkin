@@ -12,7 +12,7 @@
  */
 (function () {
   const {
-    esc, escAttr, api, money, date, dateShort, dateTime, badge, dueLabel,
+    esc, escAttr, api, money, date, dateShort, dateTime, dueLabel,
     showErrors, clearErrors, alertBox, busy, toast, fileSize, ICONS, copy
   } = window.VP;
 
@@ -90,8 +90,11 @@
   function renderStatus(r) {
     $("status-title").textContent = r.statusLabel;
     $("status-sub").textContent = EXPLAIN[r.status] || "";
-    $("status-badge").innerHTML = badge(r.status, r.statusLabel) +
-      (r.dueDate ? `<div class="mt">${dueLabel(r.dueIndicator, r.dueDate)}</div>` : "");
+    // No status badge here: the heading above already says "Partially Paid" in
+    // words, and a chip repeating it is noise on a 390px screen. What the
+    // heading cannot say is whether the date has passed, so that is what goes
+    // in its place.
+    $("status-badge").innerHTML = r.dueDate ? dueLabel(r.dueIndicator, r.dueDate) : "";
 
     // A reason is never buried: if something was refused or withdrawn, the
     // explanation is the first thing on the page.

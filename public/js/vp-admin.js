@@ -843,8 +843,16 @@
   async function reload() {
     current = await api(`/api/vp/admin/requests/${current.request.id}`);
     drawRequest();
+    // The list and the dashboard behind the panel are now out of date. Redraw
+    // whichever one is on screen, rather than leaving the row that was just
+    // paid still showing its old amount behind the panel, and mark the rest
+    // for redrawing when they are next looked at.
     delete loaded.queue;
     delete loaded.dashboard;
+    delete loaded.payments;
+    if (tab === "queue") await renderQueue();
+    else if (tab === "dashboard") await renderDashboard();
+    else if (tab === "payments") await renderPayments();
   }
 
   function drawRequest() {

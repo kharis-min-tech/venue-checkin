@@ -1270,12 +1270,19 @@ export function timelineEvents(groups, { internal = false } = {}) {
   // A status change records its reason, and the comment or payment that caused
   // it records the same words again — written twice on purpose, so neither
   // table depends on the other. The reader doesn't need to see it twice, so
-  // where the detail is already on a sibling event at the same instant, the
-  // status line keeps the spine and drops the echo.
+  // where the detail is already on a sibling event, the status line keeps the
+  // spine and drops the echo.
+  //
+  // The two rows go in one batch but call nowISO() separately, so their
+  // timestamps can land a millisecond apart. Pairing them on an exact string
+  // match left the echo in place whenever the clock ticked mid-batch, which is
+  // why this allows a few seconds' drift instead.
+  const SAME_MOMENT_MS = 5000;
+  const near = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= SAME_MOMENT_MS;
   for (const e of events) {
     if (e.type !== "STATUS" || !e.body) continue;
     const echoed = events.some((other) =>
-      other !== e && other.at === e.at && other.type !== "STATUS" &&
+      other !== e && other.type !== "STATUS" && near(other.at, e.at) &&
       (other.body === e.body || (other.type === "PAYMENT" && /^(Paid|Reversed|Adjusted) £/.test(e.body)))
     );
     if (echoed) e.body = "";

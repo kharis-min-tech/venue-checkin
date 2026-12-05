@@ -26,6 +26,32 @@
   --viz-ink: #1a1c1c;
 }
 
+/* ───────────────────────────── forms ───────────────────────────── */
+
+/* styles.css styles inputs by their type attribute, and `input[type="text"]`
+   does not match an input with no type attribute at all — it only behaves as
+   text, it isn't written as text. Rather than sprinkle type="text" through
+   markup that is mostly built in JavaScript, the same base styling is given
+   to a typeless input here. This file is only loaded on the venue payments
+   pages, so no other page can be reached by it. */
+input:not([type]) {
+  width: 100%;
+  padding: 11px 13px;
+  font-size: 1rem;
+  font-family: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--input-line);
+  border-radius: var(--radius-sm);
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+input:not([type]):focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.field.invalid input:not([type]) { border-color: var(--danger); }
+
 /* ───────────────────────────── layout ───────────────────────────── */
 
 .vp-wrap { max-width: 1180px; }
@@ -387,3 +413,15 @@
 }
 
 .vp-busy { opacity: .55; pointer-events: none; }
+
+/* ───────────────────── the public request form ───────────────────── */
+
+/* "Step 2 of 5" above each card's heading. styles.css's .step-num is a 22px
+   badge holding a single digit; this is a line of words, so it needs its own
+   class rather than being forced through that one. */
+.vp-step {
+  margin: 0 0 4px;
+  font-size: .72rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--primary-700);
+}
