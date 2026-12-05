@@ -16,6 +16,7 @@ import {
   ConflictError, DuplicateWarning, ForbiddenError, NotFoundError,
   SharedReferenceWarning, UserError
 } from "./errors.js";
+import { TransitionError } from "./workflow.js";
 import { publicRoutes } from "./api/public.js";
 import { adminRoutes } from "./api/admin.js";
 import { fileRoutes } from "./api/files.js";
@@ -28,18 +29,29 @@ import { fileRoutes } from "./api/files.js";
  * reach a form on the open internet.
  */
 export function errorResponse(err) {
-  if (err instanceof UserError) {
-    return json({ error: err.message, fields: err.fields || undefined }, err.status || 400);
-  }
-  if (err instanceof NotFoundError) return json({ error: err.message }, 404);
-  if (err instanceof ForbiddenError) return json({ error: err.message }, 403);
+  // Most specific first. Every one of these extends UserError, so testing the
+  // base class before its subclasses would answer every warning as a plain
+  // 400 and strip the very fields the pages need — the duplicate findings,
+  // the shared transaction references, the flags that tell a page which
+  // "are you sure?" to offer.
   if (err instanceof DuplicateWarning) {
     return json({ error: err.message, duplicate: true, findings: err.findings }, 409);
   }
   if (err instanceof SharedReferenceWarning) {
-    return json({ error: err.message, sharedReference: true, findings: err.findings }, 409);
+    return json({ error: err.message, sharedReference: true, references: err.references }, 409);
   }
   if (err instanceof ConflictError) return json({ error: err.message, conflict: true }, 409);
+  if (err instanceof NotFoundError) return json({ error: err.message }, 404);
+  if (err instanceof ForbiddenError) return json({ error: err.message }, 403);
+  // "You can't approve it while it's waiting on the requestor" is an ordinary
+  // answer, not a fault: its own message is exactly what the reviewer needs,
+  // and 409 lets the page re-read the request and redraw its buttons.
+  if (err instanceof TransitionError) {
+    return json({ error: err.message, transition: true }, 409);
+  }
+  if (err instanceof UserError) {
+    return json({ error: err.message, fields: err.fields || undefined }, err.status || 400);
+  }
 
   console.error("Venue Payments error:", err && err.stack ? err.stack : err);
   return json({ error: "Something went wrong. Please try again." }, 500);

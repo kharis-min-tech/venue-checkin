@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Venue payments — finance</title>
+  <meta name="description" content="Review, approve and pay venue payment requests." />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="/css/venue-payments.css" />
+</head>
+<body>
+  <!-- ── Sign in ── -->
+  <main class="wrap hide" id="login-view">
+    <header class="masthead">
+      <img class="logo" src="/logo.svg" alt="Kharis Church" width="44" height="44" />
+      <div>
+        <h1>Venue payments</h1>
+        <p>Finance team only.</p>
+      </div>
+    </header>
+
+    <form class="card" id="login-form" novalidate style="max-width:420px;margin:0 auto;">
+      <h2>Sign in</h2>
+      <p class="hint">
+        Your name goes on every review, approval and payment you record, so put the name your
+        colleagues would recognise.
+      </p>
+
+      <div class="field" data-field="name">
+        <label for="login-name">Your name</label>
+        <input id="login-name" autocomplete="name" required autofocus />
+        <div class="field-error"></div>
+      </div>
+      <div class="field" data-field="passcode">
+        <label for="login-passcode">Passcode</label>
+        <input type="password" id="login-passcode" autocomplete="current-password" required />
+        <div class="field-error"></div>
+      </div>
+
+      <div id="login-alert"></div>
+      <button type="submit" class="btn btn--block mt" id="login-btn">Sign in</button>
+      <p class="foot">Signed-in sessions last 12 hours.</p>
+    </form>
+  </main>
+
+  <!-- ── The app ── -->
+  <main class="wrap wrap--wide vp-wrap hide" id="app-view">
+    <div class="vp-bar">
+      <div class="masthead" style="margin:0;">
+        <img class="logo" src="/logo.svg" alt="Kharis Church" width="40" height="40" />
+        <div>
+          <h1>Venue payments</h1>
+          <p class="vp-who">Signed in as <strong id="who">—</strong></p>
+        </div>
+      </div>
+      <div class="vp-bar-acts">
+        <button type="button" class="btn btn--ghost btn--sm" id="refresh-btn">Refresh</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="logout-btn">Sign out</button>
+      </div>
+    </div>
+
+    <nav class="tabs" id="tabs" aria-label="Sections">
+      <button type="button" class="tab active" data-tab="dashboard">Dashboard</button>
+      <button type="button" class="tab" data-tab="queue">Requests <span class="count" id="count-queue"></span></button>
+      <button type="button" class="tab" data-tab="payments">Payments</button>
+      <button type="button" class="tab" data-tab="venues">Venues</button>
+      <button type="button" class="tab" data-tab="settings">Settings</button>
+      <button type="button" class="tab" data-tab="audit">Audit log</button>
+    </nav>
+
+    <div id="app-alert"></div>
+    <section id="panel-dashboard" class="tab-panel"></section>
+    <section id="panel-queue" class="tab-panel hide"></section>
+    <section id="panel-payments" class="tab-panel hide"></section>
+    <section id="panel-venues" class="tab-panel hide"></section>
+    <section id="panel-settings" class="tab-panel hide"></section>
+    <section id="panel-audit" class="tab-panel hide"></section>
+  </main>
+
+  <!-- ── The slide-over, used for a request, a drill-down and a venue ── -->
+  <div class="vp-scrim" id="scrim"></div>
+  <aside class="vp-panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden>
+    <div class="vp-panel-head">
+      <div>
+        <h2 id="panel-title">—</h2>
+        <p id="panel-sub"></p>
+      </div>
+      <button type="button" class="vp-panel-close" id="panel-close" aria-label="Close">×</button>
+    </div>
+    <div class="vp-panel-body" id="panel-body"></div>
+  </aside>
+
+  <script src="/js/ui.js"></script>
+  <script src="/js/vp-common.js"></script>
+  <script src="/js/vp-charts.js"></script>
+  <script src="/js/vp-admin.js"></script>
+</body>
+</html>

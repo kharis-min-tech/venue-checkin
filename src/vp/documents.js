@@ -125,10 +125,15 @@ export async function getDocument(env, id) {
 }
 
 /** The stored object, for the download route. */
+/**
+ * The file's bytes as a stream, ready to hand to a Response. The R2 object
+ * itself is deliberately not returned: passing one to `new Response()` yields
+ * the string "[object Object]" rather than the file, with no error anywhere.
+ */
 export async function readDocumentBody(env, row) {
   const object = await requireBucket(env).get(row.r2_key);
   if (!object) throw new NotFoundError("That file is no longer stored.");
-  return object;
+  return object.body;
 }
 
 export async function listRequestDocuments(env, requestId, { includeSuperseded = false } = {}) {

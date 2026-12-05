@@ -136,7 +136,7 @@ export async function listOutbox(env, { status, requestId, limit = 100 } = {}) {
     where.push("request_id = ?");
     binds.push(requestId);
   }
-  return all(
+  const rows = await all(
     env,
     `SELECT o.id, o.template, o.to_email, o.to_name, o.subject, o.status, o.attempts,
             o.next_attempt_at, o.sent_at, o.last_error, o.created_at, r.reference
@@ -147,6 +147,22 @@ export async function listOutbox(env, { status, requestId, limit = 100 } = {}) {
        LIMIT ?`,
     ...binds, limit
   );
+  // Named the way every other view in this feature is, so the admin page
+  // doesn't have to know the column names.
+  return rows.map((r) => ({
+    id: r.id,
+    template: r.template,
+    toEmail: r.to_email,
+    toName: r.to_name || "",
+    subject: r.subject || "",
+    status: r.status,
+    attempts: Number(r.attempts),
+    nextAttemptAt: r.next_attempt_at,
+    sentAt: r.sent_at,
+    lastError: r.last_error || "",
+    createdAt: r.created_at,
+    reference: r.reference || ""
+  }));
 }
 
 /** Put a failed email back in the queue (admin button). */

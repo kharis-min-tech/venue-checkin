@@ -346,7 +346,7 @@ export function generateDemoData({
         history(
           runningPaid >= finalApproved ? "PARTIALLY_PAID" : "APPROVED",
           runningPaid >= finalApproved ? "PAID" : "PARTIALLY_PAID",
-          effective, "admin", admin, `Paid ${(amount / 100).toFixed(2)}`
+          effective, "admin", admin, `Paid £${(amount / 100).toFixed(2)}`
         );
         summary.paidPence += amount;
       });

@@ -46,8 +46,8 @@ import {
   assertTransition
 } from "./workflow.js";
 import {
-  FREQUENCY_LABELS, PAYMENT_TYPE_LABELS, PURPOSE_LABELS,
-  REQUEST_STATUS_LABELS, STATUS_TONE
+  DOCUMENT_KIND_LABELS, FREQUENCY_LABELS, PAYMENT_METHOD_LABELS,
+  PAYMENT_TYPE_LABELS, PURPOSE_LABELS, REQUEST_STATUS_LABELS, STATUS_TONE
 } from "./labels.js";
 import { DuplicateWarning, NotFoundError, UserError } from "./errors.js";
 import { blocksSelfApproval } from "./auth.js";
@@ -1148,6 +1148,140 @@ export async function requestTimeline(env, requestId) {
     )
   ]);
   return { history, comments, payments, documents, audit };
+}
+
+/**
+ * Only these audit actions say something the other four sources don't. Status
+ * changes, notes, payments and uploads are already in the timeline from their
+ * own tables; replaying the audit log wholesale would show everything twice.
+ */
+const TIMELINE_AUDIT_ACTIONS = new Set([
+  "request.duplicate_cleared",
+  "request.updated_by_requestor",
+  "document.replaced",
+  "document.quarantine_cleared"
+]);
+
+/**
+ * The five sources flattened into one list of events, oldest first, in the
+ * shape the pages render. Both the review screen and the requestor's tracking
+ * page read this, so an event is worded once; `internal: false` drops the
+ * entries a requestor must never see, server-side, rather than relying on the
+ * page to hide them.
+ */
+export function timelineEvents(groups, { internal = false } = {}) {
+  const events = [];
+
+  for (const h of groups.history || []) {
+    const to = REQUEST_STATUS_LABELS[h.to_status] || h.to_status;
+    events.push({
+      type: "STATUS",
+      kind: h.to_status,
+      at: h.created_at,
+      effectiveDate: h.effective_date,
+      actorName: h.actor_name || "",
+      actorKind: h.actor_kind,
+      fromStatus: h.from_status,
+      toStatus: h.to_status,
+      visibility: "REQUESTOR",
+      summary: h.from_status
+        ? `${to}${h.actor_name ? ` — by ${h.actor_name}` : ""}`
+        : `Created as ${to.toLowerCase()}`,
+      body: h.reason || ""
+    });
+  }
+
+  for (const c of groups.comments || []) {
+    if (!internal && c.visibility === "INTERNAL") continue;
+    events.push({
+      type: "COMMENT",
+      kind: c.kind,
+      at: c.created_at,
+      actorName: c.author_name || "",
+      actorKind: c.author_kind,
+      visibility: c.visibility,
+      summary: {
+        INFO_REQUEST: "Information requested",
+        INFO_RESPONSE: "The requestor replied",
+        SYSTEM: "System note",
+        NOTE: c.visibility === "INTERNAL" ? "Internal note" : "Note"
+      }[c.kind] || "Note",
+      body: c.body || ""
+    });
+  }
+
+  for (const p of groups.payments || []) {
+    const amount = formatMoney(p.amount_pence);
+    events.push({
+      type: "PAYMENT",
+      kind: p.kind,
+      at: p.recorded_at,
+      effectiveDate: p.payment_date,
+      paymentId: p.id,
+      amountPence: Number(p.amount_pence),
+      actorName: p.recorded_by || "",
+      actorKind: "admin",
+      visibility: "REQUESTOR",
+      reference: p.transaction_reference || "",
+      summary: p.kind === "PAYMENT"
+        ? `${amount} paid${p.method ? ` by ${(PAYMENT_METHOD_LABELS[p.method] || p.method).toLowerCase()}` : ""}`
+        : p.kind === "REVERSAL"
+          ? `${amount} reversed`
+          : `${amount} adjustment`,
+      // The reason for a correction matters more than the note on a payment,
+      // so it is the one that shows.
+      body: p.reason || p.comments || ""
+    });
+  }
+
+  // listRequestDocuments returns views, so these are camelCase already.
+  for (const d of groups.documents || []) {
+    events.push({
+      type: "DOCUMENT",
+      kind: d.kind,
+      at: d.createdAt,
+      documentId: d.id,
+      actorName: d.uploadedBy || "",
+      actorKind: "requestor",
+      visibility: "REQUESTOR",
+      summary: `${DOCUMENT_KIND_LABELS[d.kind] || "Document"} attached`,
+      body: d.name || ""
+    });
+  }
+
+  if (internal) {
+    for (const a of groups.audit || []) {
+      if (!TIMELINE_AUDIT_ACTIONS.has(a.action)) continue;
+      events.push({
+        type: "AUDIT",
+        kind: a.action,
+        at: a.created_at,
+        actorName: a.actor_name || "",
+        actorKind: a.actor_kind,
+        visibility: "INTERNAL",
+        summary: a.summary || a.action,
+        body: ""
+      });
+    }
+  }
+
+  events.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+
+  // A status change records its reason, and the comment or payment that caused
+  // it records the same words again — written twice on purpose, so neither
+  // table depends on the other. The reader doesn't need to see it twice, so
+  // where the detail is already on a sibling event at the same instant, the
+  // status line keeps the spine and drops the echo.
+  for (const e of events) {
+    if (e.type !== "STATUS" || !e.body) continue;
+    const echoed = events.some((other) =>
+      other !== e && other.at === e.at && other.type !== "STATUS" &&
+      (other.body === e.body || (other.type === "PAYMENT" && /^(Paid|Reversed|Adjusted) £/.test(e.body)))
+    );
+    if (echoed) e.body = "";
+  }
+
+  return events;
 }
 
 /** Every request for an email address — the "lost your link?" page. */

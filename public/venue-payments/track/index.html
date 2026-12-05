@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your venue payment request — Kharis Church</title>
+  <meta name="description" content="Follow the progress of a venue payment request." />
+  <!-- A tracking link is private. Keep it out of search engines and out of
+       referrer headers, so it can't leak to a site linked from this page. -->
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="referrer" content="no-referrer" />
+  <link rel="icon" href="/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="/css/venue-payments.css" />
+</head>
+<body>
+  <main class="wrap" id="view">
+    <header class="masthead">
+      <img class="logo" src="/logo.svg" alt="Kharis Church" width="44" height="44" />
+      <div>
+        <h1 id="head-title">Your request</h1>
+        <p id="head-sub">Loading…</p>
+      </div>
+    </header>
+
+    <div id="alert"></div>
+    <div class="spin" id="loading">Loading your request…</div>
+
+    <div class="hide" id="body">
+      <!-- Where it is now -->
+      <section class="card">
+        <div class="vp-bar">
+          <div>
+            <h2 id="status-title">—</h2>
+            <p class="hint" id="status-sub" style="margin:0;"></p>
+          </div>
+          <div id="status-badge"></div>
+        </div>
+        <div id="status-note"></div>
+        <div class="vp-money-grid" id="money"></div>
+        <div id="progress"></div>
+      </section>
+
+      <!-- What we need from you, when we do -->
+      <section class="card hide" id="respond-card">
+        <h2>We need something from you</h2>
+        <p class="hint" id="respond-ask"></p>
+        <form id="respond-form" novalidate>
+          <div class="field" data-field="message">
+            <label for="respond-message">Your reply</label>
+            <textarea id="respond-message" rows="4" required></textarea>
+            <div class="field-error"></div>
+          </div>
+          <div class="field" data-field="documents">
+            <div class="vp-drop" id="respond-drop" tabindex="0" role="button">
+              <div class="vp-drop-title">Attach a file</div>
+              <div class="vp-drop-sub">if the finance team asked for one</div>
+            </div>
+            <input type="file" id="respond-file" class="hide" multiple
+                   accept=".pdf,.png,.jpg,.jpeg,.gif,.tif,.tiff,.webp,.heic" />
+            <ul class="vp-docs" id="respond-list"></ul>
+          </div>
+          <div id="respond-alert"></div>
+          <button type="submit" class="btn btn--block mt" id="respond-btn">Send this reply</button>
+        </form>
+      </section>
+
+      <!-- The request itself -->
+      <section class="card">
+        <h2>What you asked for</h2>
+        <dl class="vp-dl" id="detail"></dl>
+      </section>
+
+      <!-- Documents -->
+      <section class="card" id="docs-card">
+        <h2>Documents</h2>
+        <ul class="vp-docs" id="docs"></ul>
+      </section>
+
+      <!-- History -->
+      <section class="card">
+        <h2>What's happened so far</h2>
+        <ul class="vp-timeline" id="timeline"></ul>
+      </section>
+
+      <!-- Withdrawing -->
+      <section class="card hide" id="cancel-card">
+        <h2>Withdraw this request</h2>
+        <p class="hint">
+          If this was sent by mistake, or the booking isn't going ahead, tell us and we'll close it.
+          You can't undo this.
+        </p>
+        <form id="cancel-form" novalidate>
+          <div class="field" data-field="reason">
+            <label for="cancel-reason">Why are you withdrawing it?</label>
+            <textarea id="cancel-reason" rows="3" required></textarea>
+            <div class="field-error"></div>
+          </div>
+          <div id="cancel-alert"></div>
+          <button type="submit" class="btn btn--danger btn--block" id="cancel-btn">Withdraw this request</button>
+        </form>
+      </section>
+
+      <div class="vp-link-box">
+        <code id="my-link"></code>
+        <button type="button" class="btn btn--ghost btn--sm" id="copy-link">Copy</button>
+      </div>
+      <p class="foot">
+        Keep this link — it's how you get back here, and it's private to you.
+        <br />
+        <a href="/venue-payments/">Send another request</a>
+      </p>
+    </div>
+  </main>
+
+  <script src="/js/ui.js"></script>
+  <script src="/js/vp-common.js"></script>
+  <script src="/js/vp-track.js"></script>
+</body>
+</html>

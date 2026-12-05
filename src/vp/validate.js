@@ -204,6 +204,20 @@ export function validateVenue(raw) {
   return c.result();
 }
 
+// ───────────────────────────── Approval ─────────────────────────────
+
+/**
+ * The amount a reviewer types to approve, in pounds, turned into pence.
+ * This has to go through the same parser as every other amount: approving
+ * "1800.00" must mean £1,800, not 1,800 pence.
+ */
+export function validateApproval(raw) {
+  const c = new Check(raw);
+  c.money("approvedAmount", "amount to approve");
+  c.text("note", { max: 2000, label: "Note" });
+  return c.result();
+}
+
 // ───────────────────────────── Payments ─────────────────────────────
 
 export function validatePayment(raw) {

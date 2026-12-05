@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lost your link? — Kharis Church venue payments</title>
+  <meta name="description" content="Have your venue payment tracking links emailed to you again." />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="/css/venue-payments.css" />
+</head>
+<body>
+  <main class="wrap">
+    <header class="masthead">
+      <img class="logo" src="/logo.svg" alt="Kharis Church" width="44" height="44" />
+      <div>
+        <h1>Lost your link?</h1>
+        <p>We'll email your tracking links to the address you used.</p>
+      </div>
+    </header>
+
+    <form class="card" id="find-form" novalidate style="max-width:460px;margin:0 auto;">
+      <h2>Which email address did you use?</h2>
+      <p class="hint">
+        We'll send every request we hold for that address, with its link. The links are private,
+        so we can only send them to the address they belong to.
+      </p>
+
+      <div class="field" data-field="email">
+        <label for="email">Email address</label>
+        <input type="email" id="email" autocomplete="email" required autofocus />
+        <div class="field-error"></div>
+      </div>
+
+      <!-- Honeypot: hidden from people, usually filled in by a bot. -->
+      <div class="vp-sr" aria-hidden="true">
+        <label for="website">Website</label>
+        <input id="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+
+      <div id="alert"></div>
+      <button type="submit" class="btn btn--block mt" id="find-btn">Email me my links</button>
+    </form>
+
+    <section class="card hide" id="sent-card" style="max-width:460px;margin:14px auto 0;">
+      <div class="confirm">
+        <div class="tick" aria-hidden="true">✓</div>
+        <h2>Check your inbox</h2>
+        <p class="detail" id="sent-message"></p>
+        <div class="confirm-note">
+          Nothing there? Check the spam folder. If you used a different address, try that one.
+        </div>
+      </div>
+    </section>
+
+    <p class="foot">
+      <a href="/venue-payments/">&larr; Send a new request</a>
+    </p>
+  </main>
+
+  <script src="/js/vp-common.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      const { api, showErrors, clearErrors, alertBox, busy } = window.VP;
+      const form = document.getElementById("find-form");
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        clearErrors(form);
+        alertBox(document.getElementById("alert"), "");
+        busy(document.getElementById("find-btn"), true, "Sending…");
+        try {
+          const result = await api("/api/vp/find", {
+            method: "POST",
+            body: {
+              email: document.getElementById("email").value,
+              website: document.getElementById("website").value
+            }
+          });
+          // The same answer whether or not we hold anything for the address.
+          // Saying otherwise would turn this form into a way of finding out
+          // who has asked the church for money.
+          document.getElementById("sent-message").textContent = result.message ||
+            "If we have any requests for that email address, we've sent the links to it.";
+          form.classList.add("hide");
+          document.getElementById("sent-card").classList.remove("hide");
+        } catch (err) {
+          if (err.fields) showErrors(form, err.fields);
+          else alertBox(document.getElementById("alert"), err.message);
+        } finally {
+          busy(document.getElementById("find-btn"), false);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

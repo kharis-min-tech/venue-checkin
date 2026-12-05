@@ -27,7 +27,7 @@ import {
 import { createVenue, searchVenues } from "../venues.js";
 import { validateEmailOnly, validateReason, validateRequest, validateVenue } from "../validate.js";
 import {
-  createDraft, getRequestByToken, requestTimeline, requestView, requestorCancel,
+  createDraft, getRequestByToken, requestTimeline, requestView, requestorCancel, timelineEvents,
   requestorUpdate, requestsForEmail, respondToInformation, saveDraft, submitRequest
 } from "../requests.js";
 import { ALLOWED_DESCRIPTION, discardUnattached, listRequestDocuments, uploadDocument } from "../documents.js";
@@ -84,7 +84,9 @@ async function trackPayload(env, request, row, settings) {
   const view = requestView(row, { dueSoonDays: settings.dueSoonDays });
   return {
     request: view,
-    timeline,
+    // Internal notes are dropped here, not in the page: the requestor's copy
+    // of the timeline must never contain them in the first place.
+    timeline: timelineEvents(timeline, { internal: false }),
     documents: withLinks,
     trackUrl: trackUrl(base, row.access_token),
     can: {
@@ -155,12 +157,14 @@ export async function publicRoutes(request, env, ctx, url, pathname, method) {
       { kind: "requestor", name: "Online form", request },
       { confirmNew: body.confirmNew === true, threshold: settings.venueSimilarityThreshold }
     );
-    if (result.duplicates) {
+    if (result.status === "duplicates") {
       // Not an error: the requestor is shown the close matches and chooses
       // either one of them or "no, mine is a different place".
-      return json({ ok: false, duplicates: result.duplicates, needsConfirmation: true }, 409);
+      return json({ ok: false, duplicates: result.similar, needsConfirmation: true }, 409);
     }
-    return json({ ok: true, venue: result.venue, existing: !!result.existing });
+    // "existing" means an exact identity match, so that record is used rather
+    // than a second one created for the same place.
+    return json({ ok: true, venue: result.venue, existing: result.status === "existing" });
   }
 
   // ── drafts: a place to keep a part-finished form ──
@@ -171,8 +175,6 @@ export async function publicRoutes(request, env, ctx, url, pathname, method) {
     return json({
       id: draft.id,
       token: draft.accessToken,
-      // The form holds this so it can re-attach its own uploads before the
-      // request exists. It is not a secret and proves nothing on its own.
       // The form holds this so it can re-attach its own uploads before the
       // request exists. It is not a secret and proves nothing on its own: the
       // tracking token is what grants access to the request.
@@ -214,13 +216,15 @@ export async function publicRoutes(request, env, ctx, url, pathname, method) {
     }
 
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const doc = await uploadDocument(
+    const result = await uploadDocument(
       env,
       { bytes, filename: file.name || "upload", kind, ownerKey, uploadedBy: "Online form" },
       { kind: "requestor", name: "Online form", request },
       settings
     );
-    return json({ ok: true, document: doc });
+    // Flattened: the page wants `document` alongside `quarantined` and
+    // `duplicateOf`, not a document wrapped inside a document.
+    return json({ ok: true, ...result });
   }
 
   if ((p = match("/api/vp/uploads/:id", pathname)) && method === "DELETE") {
@@ -251,14 +255,21 @@ export async function publicRoutes(request, env, ctx, url, pathname, method) {
       settings,
       request,
       base: baseUrl(env, request),
+      // The draft's own tracking token, which the page has held since the
+      // draft was created. Knowing a draft's id is not enough to submit it:
+      // submitRequest matches on id AND token together.
+      accessToken: String(body.token || ""),
       ownerKey: String(body.ownerKey || ""),
       confirmDuplicate: body.confirmDuplicate === true
     });
     return json({
       ok: true,
-      reference: result.reference,
-      trackUrl: trackUrl(baseUrl(env, request), result.accessToken),
-      warnings: result.warnings || []
+      reference: result.request.reference,
+      request: result.request,
+      trackUrl: result.trackUrl,
+      // What the duplicate check noticed but did not block on — worth telling
+      // the requestor, not worth stopping them.
+      warnings: result.duplicateFindings || []
     });
   }
 
@@ -288,7 +299,13 @@ export async function publicRoutes(request, env, ctx, url, pathname, method) {
     const body = await readJson(request);
     const settings = await getSettings(env);
     const row = await byToken(env, p.token);
-    await respondToInformation(env, row, body, { settings, request, base: baseUrl(env, request) });
+    // The reply itself, not the whole JSON body: the service writes this
+    // straight into the comment and the status history. Any files the
+    // requestor attached were already fixed to this request by the upload
+    // route, so there is nothing further to claim here.
+    await respondToInformation(env, row, body.message ?? body.body, {
+      settings, request, base: baseUrl(env, request)
+    });
     const fresh = await byToken(env, p.token);
     return json({ ok: true, ...(await trackPayload(env, request, fresh, settings)) });
   }
@@ -330,7 +347,7 @@ export async function publicRoutes(request, env, ctx, url, pathname, method) {
     if (!DOCUMENT_KIND_LABELS[kind]) throw new UserError("Unknown document type.");
 
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const doc = await uploadDocument(
+    const result = await uploadDocument(
       env,
       {
         bytes, filename: file.name || "upload", kind,
@@ -341,7 +358,7 @@ export async function publicRoutes(request, env, ctx, url, pathname, method) {
       requestorActor(row.email, request),
       settings
     );
-    return json({ ok: true, document: doc });
+    return json({ ok: true, ...result });
   }
 
   // ── "lost your link?" ──

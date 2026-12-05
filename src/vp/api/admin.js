@@ -27,9 +27,9 @@ import {
 import {
   addComment, approveRequest, cancelRequest, clearDuplicateFlag, getRequestById,
   LIST_DATE_FIELDS, LIST_SORTS, listRequests, rejectRequest, requestInformation,
-  requestTimeline, requestView, startReview
+  requestTimeline, requestView, startReview, timelineEvents
 } from "../requests.js";
-import { listAllPayments, recordCorrection, recordPayment } from "../payments.js";
+import { listAllPayments, listPayments, recordCorrection, recordPayment } from "../payments.js";
 import {
   addAlias, createVenue, findDuplicateVenues, getAliases, getVenue, listVenues,
   mergeVenues, removeAlias, searchVenues, setVenueStatus, updateVenue, venueView
@@ -43,7 +43,7 @@ import {
   renameOrgUnit, setOrgUnitActive
 } from "../org.js";
 import {
-  validateCorrection, validatePayment, validateReason, validateVenue
+  validateApproval, validateCorrection, validatePayment, validateReason, validateVenue
 } from "../validate.js";
 import { reportRoutes } from "./reports.js";
 import { auditCsv, csvResponse, paymentsCsv, requestsCsv } from "../reports/csv.js";
@@ -73,7 +73,11 @@ async function requestDetail(env, request, row, settings, admin) {
   const view = requestView(row, { dueSoonDays: settings.dueSoonDays });
   return {
     request: view,
-    timeline,
+    // The reviewer sees everything, internal notes included.
+    timeline: timelineEvents(timeline, { internal: true }),
+    // Each payment with how much of it is still live after corrections, so the
+    // correction form can offer only what there is left to correct.
+    payments: timeline.payments.length ? await listPayments(env, row.id) : [],
     documents: await adminDocLinks(env, documents),
     // What the duplicate check found when this was submitted, so the reviewer
     // sees the same evidence that caused the flag.
@@ -113,7 +117,19 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   if (pathname === "/api/vp/admin/session" && method === "GET") {
     const admin = await requireAdmin(request, env).catch(() => null);
     if (!admin) return json({ signedIn: false }, 200);
-    return json({ signedIn: true, name: admin.name, expiresAt: admin.expiresAt });
+    return json({
+      signedIn: true,
+      name: admin.name,
+      expiresAt: admin.expiresAt,
+      // The enums the review screen builds dropdowns from. Sent rather than
+      // hardcoded in the page, so the options can only ever be ones the
+      // validator and the database CHECK constraints accept.
+      labels: {
+        paymentMethods: PAYMENT_METHOD_LABELS,
+        documentKinds: DOCUMENT_KIND_LABELS,
+        statuses: REQUEST_STATUS_LABELS
+      }
+    });
   }
 
   // Everything past this line needs a signed-in admin.
@@ -202,10 +218,15 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
 
   if ((p = match("/api/vp/admin/requests/:id/approve", pathname)) && method === "POST") {
     const body = await readJson(request);
+    // The reviewer types pounds; approveRequest works in pence. Parsing it
+    // here, with the same parser the form uses, is what keeps "1800.00" worth
+    // £1,800 rather than £18.
+    const { data, fields } = validateApproval(body);
+    if (Object.keys(fields).length) throw new UserError("Please check the amount.", fields);
     const row = await needRequest(env, p.id);
     await approveRequest(
       env, row,
-      { approvedPence: body.approvedAmount ?? body.approvedPence, note: body.note },
+      { approvedPence: data.approvedAmountPence, note: data.note },
       admin, context
     );
     return json({ ok: true, ...(await requestDetail(env, request, await needRequest(env, p.id), settings, admin)) });
@@ -266,7 +287,9 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
     const result = await recordPayment(env, row, data, admin, context);
     return json({
       ok: true,
-      payment: result.payment,
+      // True when this idempotency key had already been used: the page should
+      // say "already recorded", not record a second payment.
+      alreadyRecorded: result.alreadyRecorded,
       ...(await requestDetail(env, request, await needRequest(env, p.id), settings, admin))
     });
   }
@@ -279,7 +302,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
     const result = await recordCorrection(env, row, data, admin, context);
     return json({
       ok: true,
-      correction: result.correction,
+      alreadyRecorded: result.alreadyRecorded,
       ...(await requestDetail(env, request, await needRequest(env, p.id), settings, admin))
     });
   }
@@ -321,7 +344,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
 
     const row = await needRequest(env, p.id);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const doc = await uploadDocument(
+    const result = await uploadDocument(
       env,
       {
         bytes, filename: file.name || "upload", kind,
@@ -331,8 +354,8 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
       adminActor(admin, request),
       settings
     );
-    if (replaces) await replaceDocument(env, replaces, doc.id, admin);
-    return json({ ok: true, document: doc });
+    if (replaces) await replaceDocument(env, replaces, result.document.id, admin);
+    return json({ ok: true, ...result });
   }
 
   if ((p = match("/api/vp/admin/documents/:id/release", pathname)) && method === "POST") {
@@ -366,8 +389,10 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
       env, data, adminActor(admin, request),
       { confirmNew: body.confirmNew === true, threshold: settings.venueSimilarityThreshold }
     );
-    if (result.duplicates) return json({ ok: false, duplicates: result.duplicates, needsConfirmation: true }, 409);
-    return json({ ok: true, venue: result.venue, existing: !!result.existing });
+    if (result.status === "duplicates") {
+      return json({ ok: false, duplicates: result.similar, needsConfirmation: true }, 409);
+    }
+    return json({ ok: true, venue: result.venue, existing: result.status === "existing" });
   }
 
   if (pathname === "/api/vp/admin/venues/search" && method === "GET") {

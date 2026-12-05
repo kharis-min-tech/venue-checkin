@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Request a venue payment — Kharis Church</title>
+  <meta name="description" content="Ask the finance team to pay a venue invoice for an authorised Kharis Church booking." />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="/css/venue-payments.css" />
+</head>
+<body>
+  <main class="wrap" id="form-view">
+    <header class="masthead">
+      <img class="logo" src="/logo.svg" alt="Kharis Church" width="44" height="44" />
+      <div>
+        <h1>Request a venue payment</h1>
+        <p>For an invoice from a venue you have booked on behalf of the church.</p>
+      </div>
+    </header>
+
+    <div class="notice notice--info">
+      <span class="notice-ic" aria-hidden="true">🔗</span>
+      <div>
+        <strong>You don't need an account.</strong>
+        When you send this, we'll give you a private link for following its progress — and email the
+        same link to you. <a href="/venue-payments/find/">Lost your link?</a>
+      </div>
+    </div>
+
+    <form id="request-form" novalidate>
+      <!-- ── 1. Who's asking ── -->
+      <section class="card">
+        <div class="step-num">Step 1 of 5</div>
+        <h2>About you</h2>
+        <p class="hint">So the finance team knows who to come back to.</p>
+
+        <div class="row2">
+          <div class="field" data-field="firstName">
+            <label for="firstName">First name</label>
+            <input id="firstName" name="firstName" autocomplete="given-name" required />
+            <div class="field-error"></div>
+          </div>
+          <div class="field" data-field="lastName">
+            <label for="lastName">Last name</label>
+            <input id="lastName" name="lastName" autocomplete="family-name" required />
+            <div class="field-error"></div>
+          </div>
+        </div>
+
+        <div class="row2">
+          <div class="field" data-field="email">
+            <label for="email">Email address</label>
+            <input type="email" id="email" name="email" autocomplete="email" required />
+            <div class="field-error"></div>
+          </div>
+          <div class="field" data-field="phone">
+            <label for="phone">Phone number</label>
+            <input type="tel" id="phone" name="phone" autocomplete="tel" />
+            <div class="field-error"></div>
+          </div>
+        </div>
+
+        <div class="row2">
+          <div class="field" data-field="branchId">
+            <label for="branchId">Branch</label>
+            <select id="branchId" name="branchId" required></select>
+            <div class="field-error"></div>
+          </div>
+          <div class="field" data-field="departmentId">
+            <label for="departmentId">Department</label>
+            <select id="departmentId" name="departmentId" required></select>
+            <div class="field-error"></div>
+          </div>
+        </div>
+
+        <!--
+          Honeypot. Hidden from people, left empty by them, and usually filled
+          in by anything that fills in every input it finds. The name and label
+          are deliberately plausible.
+        -->
+        <div class="vp-sr" aria-hidden="true">
+          <label for="website">Website</label>
+          <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+        </div>
+      </section>
+
+      <!-- ── 2. The venue ── -->
+      <section class="card">
+        <div class="step-num">Step 2 of 5</div>
+        <h2>The venue</h2>
+        <p class="hint">Start typing and pick the venue from the list. If it isn't there yet, you can add it.</p>
+
+        <div class="field" data-field="venueId">
+          <label for="venue-search">Venue</label>
+          <div class="vp-combo">
+            <input id="venue-search" autocomplete="off" role="combobox" aria-expanded="false"
+                   aria-controls="venue-list" aria-autocomplete="list"
+                   placeholder="e.g. Riverside Community Hall" />
+            <ul class="vp-combo-list" id="venue-list" role="listbox" hidden></ul>
+          </div>
+          <input type="hidden" id="venueId" name="venueId" />
+          <div class="field-error"></div>
+        </div>
+
+        <div id="venue-chosen" class="vp-hint-box hide"></div>
+
+        <!-- Adding a venue, revealed only when the requestor asks for it. -->
+        <div id="venue-new" class="gen-box hide">
+          <div class="gen-title">Add a venue</div>
+          <p class="hint" style="margin-bottom:12px;">
+            We check for venues we already know about, so the same place doesn't end up on the
+            register twice under slightly different names.
+          </p>
+
+          <div class="field" data-field="name">
+            <label for="nv-name">Venue name</label>
+            <input id="nv-name" />
+            <div class="field-error"></div>
+          </div>
+          <div class="field" data-field="addressLine1">
+            <label for="nv-address1">Address</label>
+            <input id="nv-address1" autocomplete="off" />
+            <div class="field-error"></div>
+          </div>
+          <div class="gen-grid">
+            <div class="field" data-field="townCity">
+              <label for="nv-town">Town or city</label>
+              <input id="nv-town" />
+              <div class="field-error"></div>
+            </div>
+            <div class="field" data-field="postcode">
+              <label for="nv-postcode">Postcode</label>
+              <input id="nv-postcode" />
+              <div class="field-error"></div>
+            </div>
+          </div>
+          <div class="gen-grid">
+            <div class="field" data-field="countryCode">
+              <label for="nv-country">Country</label>
+              <select id="nv-country"></select>
+              <div class="field-error"></div>
+            </div>
+            <div class="field" data-field="contactEmail">
+              <label for="nv-email">Venue email <span class="muted">(optional)</span></label>
+              <input type="email" id="nv-email" />
+              <div class="field-error"></div>
+            </div>
+          </div>
+
+          <div id="venue-dupes"></div>
+          <div id="venue-alert"></div>
+          <div class="vp-split mt">
+            <button type="button" class="btn btn--sm" id="nv-save">Add this venue</button>
+            <button type="button" class="btn btn--ghost btn--sm" id="nv-cancel">Cancel</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── 3. The booking ── -->
+      <section class="card">
+        <div class="step-num">Step 3 of 5</div>
+        <h2>The booking</h2>
+        <p class="hint">What the venue was booked for.</p>
+
+        <div class="field" data-field="purpose">
+          <label for="purpose">What is it for?</label>
+          <select id="purpose" name="purpose" required></select>
+          <div class="field-error"></div>
+        </div>
+        <div class="field hide" data-field="purposeOther" id="purpose-other-wrap">
+          <label for="purposeOther">Please say what for</label>
+          <input id="purposeOther" name="purposeOther" />
+          <div class="field-error"></div>
+        </div>
+
+        <div class="field" data-field="eventName">
+          <label for="eventName">Name of the event or service</label>
+          <input id="eventName" name="eventName" required placeholder="e.g. Youth convention 2026" />
+          <div class="field-error"></div>
+        </div>
+
+        <div class="row2">
+          <div class="field" data-field="bookingStartDate">
+            <label for="bookingStartDate">First day booked</label>
+            <input type="date" id="bookingStartDate" name="bookingStartDate" required />
+            <div class="field-error"></div>
+          </div>
+          <div class="field" data-field="bookingEndDate">
+            <label for="bookingEndDate">Last day booked</label>
+            <input type="date" id="bookingEndDate" name="bookingEndDate" required />
+            <div class="field-error"></div>
+          </div>
+        </div>
+
+        <div class="field" data-field="frequency">
+          <label for="frequency">How often?</label>
+          <select id="frequency" name="frequency" required></select>
+          <div class="field-error"></div>
+        </div>
+        <div class="field hide" data-field="frequencyOther" id="frequency-other-wrap">
+          <label for="frequencyOther">Please describe</label>
+          <input id="frequencyOther" name="frequencyOther" />
+          <div class="field-error"></div>
+        </div>
+
+        <div class="field" data-field="additionalInfo">
+          <label for="additionalInfo">Anything else about the booking <span class="muted">(optional)</span></label>
+          <textarea id="additionalInfo" name="additionalInfo" rows="3"></textarea>
+          <div class="field-error"></div>
+        </div>
+      </section>
+
+      <!-- ── 4. The invoice ── -->
+      <section class="card">
+        <div class="step-num">Step 4 of 5</div>
+        <h2>The invoice</h2>
+        <p class="hint">Copy these from the venue's invoice exactly as they appear on it.</p>
+
+        <div class="row2">
+          <div class="field" data-field="invoiceNumber">
+            <label for="invoiceNumber">Invoice number</label>
+            <input id="invoiceNumber" name="invoiceNumber" required />
+            <div class="field-error"></div>
+          </div>
+          <div class="field" data-field="invoiceDate">
+            <label for="invoiceDate">Invoice date</label>
+            <input type="date" id="invoiceDate" name="invoiceDate" required />
+            <div class="field-error"></div>
+          </div>
+        </div>
+
+        <div class="row2">
+          <div class="field" data-field="invoiceTotal">
+            <label for="invoiceTotal">Invoice total (£)</label>
+            <input id="invoiceTotal" name="invoiceTotal" inputmode="decimal" required placeholder="0.00" />
+            <div class="field-error"></div>
+          </div>
+          <div class="field" data-field="dueDate">
+            <label for="dueDate">Payment due by</label>
+            <input type="date" id="dueDate" name="dueDate" required />
+            <div class="field-error"></div>
+          </div>
+        </div>
+
+        <div class="row2">
+          <div class="field" data-field="paymentType">
+            <label for="paymentType">What kind of payment?</label>
+            <select id="paymentType" name="paymentType" required></select>
+            <div class="field-error"></div>
+          </div>
+          <div class="field" data-field="amountRequested">
+            <label for="amountRequested">Amount you're asking for (£)</label>
+            <input id="amountRequested" name="amountRequested" inputmode="decimal" required placeholder="0.00" />
+            <div class="field-error"></div>
+          </div>
+        </div>
+
+        <div class="req-total" id="amount-summary" hidden></div>
+
+        <div class="field" data-field="paymentInstructions">
+          <label for="paymentInstructions">
+            How should the venue be paid? <span class="muted">(optional)</span>
+          </label>
+          <textarea id="paymentInstructions" name="paymentInstructions" rows="3"
+                    placeholder="Bank details are on the invoice, or any instructions the venue gave you."></textarea>
+          <div class="field-error"></div>
+        </div>
+      </section>
+
+      <!-- ── 5. Documents and the declaration ── -->
+      <section class="card">
+        <div class="step-num">Step 5 of 5</div>
+        <h2>The invoice document</h2>
+        <p class="hint" id="upload-hint">A PDF or a photo of the invoice. We check the file before accepting it.</p>
+
+        <div class="field" data-field="invoiceDocumentId">
+          <div class="vp-drop" id="invoice-drop" tabindex="0" role="button"
+               aria-describedby="upload-hint">
+            <div class="vp-drop-title">Choose the invoice file</div>
+            <div class="vp-drop-sub">or drop it here</div>
+          </div>
+          <input type="file" id="invoice-file" class="hide" accept=".pdf,.png,.jpg,.jpeg,.gif,.tif,.tiff,.webp,.heic" />
+          <ul class="vp-docs" id="invoice-list"></ul>
+          <div class="field-error"></div>
+        </div>
+
+        <h2 class="mt">Anything else to attach?</h2>
+        <p class="hint">A booking confirmation, a contract, an email agreeing the price. Optional.</p>
+        <div class="field" data-field="supportingDocumentIds">
+          <div class="vp-drop" id="support-drop" tabindex="0" role="button">
+            <div class="vp-drop-title">Add a supporting document</div>
+            <div class="vp-drop-sub">or drop it here</div>
+          </div>
+          <input type="file" id="support-file" class="hide" multiple
+                 accept=".pdf,.png,.jpg,.jpeg,.gif,.tif,.tiff,.webp,.heic" />
+          <ul class="vp-docs" id="support-list"></ul>
+          <div class="field-error"></div>
+        </div>
+
+        <div class="field mt" data-field="additionalComments">
+          <label for="additionalComments">Anything the finance team should know <span class="muted">(optional)</span></label>
+          <textarea id="additionalComments" name="additionalComments" rows="3"></textarea>
+          <div class="field-error"></div>
+        </div>
+
+        <div class="field" data-field="declaration">
+          <label class="ack-row" for="declaration">
+            <input type="checkbox" id="declaration" name="declaration" />
+            <span id="declaration-text"></span>
+          </label>
+          <div class="field-error"></div>
+        </div>
+
+        <div id="form-alert"></div>
+        <div id="duplicate-warning"></div>
+
+        <button type="submit" class="btn btn--block btn--lg mt" id="submit-btn">Send this request</button>
+        <p class="foot" id="save-state">Your answers are saved as you type.</p>
+      </section>
+    </form>
+
+    <p class="foot">
+      <a href="/">&larr; Kharis Church</a> &nbsp;·&nbsp;
+      <a href="/venue-payments/find/">Find a request</a>
+    </p>
+  </main>
+
+  <!-- ── Sent ── -->
+  <main class="wrap hide" id="done-view">
+    <header class="masthead">
+      <img class="logo" src="/logo.svg" alt="Kharis Church" width="44" height="44" />
+      <div>
+        <h1>Request sent</h1>
+        <p>The finance team has it.</p>
+      </div>
+    </header>
+
+    <section class="card confirm">
+      <div class="tick" aria-hidden="true">✓</div>
+      <h2>Thank you</h2>
+      <p class="detail">Your request reference is</p>
+      <div class="ref-box" id="done-ref"></div>
+
+      <p class="detail">
+        Keep this link. It's the only way back to your request, and it's private to you —
+        anyone with it can see the request, so don't post it anywhere public.
+      </p>
+      <div class="vp-link-box">
+        <code id="done-link"></code>
+        <button type="button" class="btn btn--ghost btn--sm" id="done-copy">Copy</button>
+      </div>
+
+      <div class="confirm-note">
+        <strong>We've emailed the link to you too.</strong>
+        If it doesn't arrive, check your spam folder, or
+        <a href="/venue-payments/find/">ask for it again</a>.
+      </div>
+
+      <a class="btn btn--block mt" id="done-open">Follow this request</a>
+      <p class="foot"><a href="/venue-payments/">Send another request</a></p>
+    </section>
+  </main>
+
+  <script src="/js/ui.js"></script>
+  <script src="/js/vp-common.js"></script>
+  <script src="/js/vp-form.js"></script>
+</body>
+</html>

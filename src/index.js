@@ -145,7 +145,9 @@ export default {
       // a different URL. Serve the one static page behind all of them; the
       // page reads the token from location and asks the API for the request.
       if (/^\/venue-payments\/track\/[A-Za-z0-9_-]{43}\/?$/.test(pathname)) {
-        return env.ASSETS.fetch(new Request(new URL("/venue-payments/track/index.html", url), request));
+        // The folder URL, not ".../index.html": the assets handler redirects
+        // an explicit index.html to its folder, which would lose the token.
+        return env.ASSETS.fetch(new Request(new URL("/venue-payments/track/", url), request));
       }
 
       // --- Static assets (booking form, staff dashboard, css, js) ---
