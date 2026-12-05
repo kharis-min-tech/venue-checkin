@@ -131,7 +131,7 @@ export function requestsCsv(rows, { title = "Venue payments — requests", perio
   ];
   const body = rows.map((r) => [
     r.reference, r.statusLabel || r.status, r.submittedAt ? r.submittedAt.slice(0, 10) : "",
-    r.requestorName, r.email, r.branchName, r.departmentName,
+    (r.requestor && r.requestor.name) || r.requestorName || "", (r.requestor && r.requestor.email) || r.email || "", r.branchName, r.departmentName,
     r.venueName, r.eventName, r.bookingStartDate, r.bookingEndDate,
     r.invoiceNumber, r.invoiceDate, r.dueDate,
     pounds(r.invoiceTotalPence), pounds(r.requestedPence), pounds(r.approvedPence), pounds(r.paidPence),

@@ -124,3 +124,15 @@ export function adminCookie(token, url, maxAgeSeconds = VP_TTL_MS / 1000) {
   const secure = url.protocol === "https:" ? "; Secure" : "";
   return `${VP_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
 }
+
+/**
+ * The principal a document link is signed for when an admin opens it.
+ *
+ * The passcode fingerprint, so rotating VENUE_PAYMENTS_PASSCODE invalidates
+ * every outstanding document link as well as every open session — one secret,
+ * one blast radius. files.js re-checks the session on top of this, so the
+ * principal identifies the kind of holder rather than standing in for a login.
+ */
+export async function adminPrincipal(env) {
+  return `a:${await passcodeFingerprint(env.VENUE_PAYMENTS_PASSCODE)}`;
+}

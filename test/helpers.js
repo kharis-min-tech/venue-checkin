@@ -39,6 +39,17 @@ export async function resetDatabase() {
     await env.DB.prepare(`DROP TABLE IF EXISTS ${table}`).run();
   }
   await env.DB.batch(VP_DDL.map((sql) => env.DB.prepare(sql)));
+  await clearFiles();
+}
+
+/** Empty the R2 bucket, so an uploaded file can't outlive its test. */
+export async function clearFiles() {
+  let cursor;
+  do {
+    const page = await env.VP_FILES.list({ cursor, limit: 1000 });
+    if (page.objects.length) await env.VP_FILES.delete(page.objects.map((o) => o.key));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
 }
 
 /**

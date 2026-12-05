@@ -15,6 +15,12 @@ export default defineWorkersConfig({
     poolOptions: {
       workers: {
         singleWorker: true,
+        // Every test file rebuilds the vp_ tables and empties the R2 bucket
+        // itself (test/helpers.js, resetDatabase), from the same DDL the
+        // migration is generated from, so the pool's own storage stacking is
+        // redundant. It is also unreliable here: snapshotting an R2 write on
+        // Windows aborts the run with "Isolated storage failed".
+        isolatedStorage: false,
         miniflare: {
           compatibilityDate: "2025-06-01",
           compatibilityFlags: ["nodejs_compat"],
