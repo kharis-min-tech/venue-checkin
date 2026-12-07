@@ -10,6 +10,27 @@
  * assuming a width.
  */
 
+/*
+ * `hidden` has to actually hide things.
+ *
+ * The browser only gives [hidden] a `display: none` from the user-agent
+ * sheet, which ANY author rule setting a display beats. Two classes here do:
+ * .req-total (borrowed from styles.css) and .vp-panel. So the invoice step
+ * showed an empty lavender bar whenever the running total had nothing to
+ * say, and the slide-over dialog was never really gone — only pushed
+ * off-screen by its transform, still in the layout and still read out by a
+ * screen reader as an open aria-modal dialog.
+ *
+ * The JavaScript was already written expecting this to work: openPanel waits
+ * a frame after clearing `hidden` so the transform still animates, and
+ * closePanel waits for the transition before setting it again.
+ *
+ * !important because the whole point is to outrank a class that sets a
+ * display. This file is loaded only by the four venue-payments pages, so no
+ * existing page is affected.
+ */
+[hidden] { display: none !important; }
+
 :root {
   /* The visualisation palette, from the reference implementation. The three
      money series read as one family: light for asked, mid for approved, dark
