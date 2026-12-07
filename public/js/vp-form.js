@@ -48,7 +48,6 @@
     }
 
     $("branchId").innerHTML = options(config.branches, "", { placeholder: "Choose your branch" });
-    $("departmentId").innerHTML = options(config.departments, "", { placeholder: "Choose your department" });
     $("purpose").innerHTML = optionsFromMap(config.purposes, "", "Choose one");
     $("frequency").innerHTML = optionsFromMap(config.frequencies, "", "Choose one");
     $("paymentType").innerHTML = optionsFromMap(config.paymentTypes, "", "Choose one");
@@ -76,7 +75,7 @@
   function draftPayload() {
     return {
       firstName: val("firstName"), lastName: val("lastName"), email: val("email"), phone: val("phone"),
-      branchId: val("branchId"), departmentId: val("departmentId"), venueId: val("venueId"),
+      branchId: val("branchId"), venueId: val("venueId"),
       purpose: val("purpose"), purposeOther: val("purposeOther"), eventName: val("eventName"),
       bookingStartDate: val("bookingStartDate"), bookingEndDate: val("bookingEndDate"),
       frequency: val("frequency"), frequencyOther: val("frequencyOther"),
@@ -258,7 +257,7 @@
         <div class="vp-doc-main">
           <div class="vp-doc-name">${esc(doc.name || "File")}</div>
           <div class="vp-doc-meta">${esc(fileSize(doc.sizeBytes))}${
-            warn ? " · held for a check by the finance team" : ""
+            warn ? " · held for a check by the venues team" : ""
           }</div>
         </div>
         ${removable ? `<div class="vp-doc-acts">
@@ -409,7 +408,7 @@
               </ul>
               <p style="margin:10px 0 0;">
                 If this really is a separate payment — a second instalment, say — send it anyway and
-                tell the finance team why in the box above.
+                tell the venues team why in the box above.
               </p>
             </div>
           </div>

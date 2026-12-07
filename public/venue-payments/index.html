@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Request a venue payment — Kharis Church</title>
-  <meta name="description" content="Ask the finance team to pay a venue invoice for an authorised Kharis Church booking." />
+  <meta name="description" content="Ask the venues team to approve a venue invoice for an authorised Kharis Church booking, and the church office to pay it." />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -37,7 +37,7 @@
       <section class="card">
         <p class="vp-step">Step 1 of 5</p>
         <h2>About you</h2>
-        <p class="hint">So the finance team knows who to come back to.</p>
+        <p class="hint">So the venues team knows who to come back to.</p>
 
         <div class="row2">
           <div class="field" data-field="firstName">
@@ -65,17 +65,17 @@
           </div>
         </div>
 
-        <div class="row2">
-          <div class="field" data-field="branchId">
-            <label for="branchId">Branch</label>
-            <select id="branchId" name="branchId" required></select>
-            <div class="field-error"></div>
-          </div>
-          <div class="field" data-field="departmentId">
-            <label for="departmentId">Department</label>
-            <select id="departmentId" name="departmentId" required></select>
-            <div class="field-error"></div>
-          </div>
+        <!--
+          Department was asked for here and is no longer. The column, the
+          vp_departments table and every department already recorded all stay
+          exactly as they are — existing requests keep theirs, and the admin
+          panel still shows it where there is one. New requests simply leave
+          it empty, which the server already allowed.
+        -->
+        <div class="field" data-field="branchId">
+          <label for="branchId">Branch</label>
+          <select id="branchId" name="branchId" required></select>
+          <div class="field-error"></div>
         </div>
 
         <!--
@@ -303,7 +303,7 @@
         </div>
 
         <div class="field mt" data-field="additionalComments">
-          <label for="additionalComments">Anything the finance team should know <span class="muted">(optional)</span></label>
+          <label for="additionalComments">Anything the venues team should know <span class="muted">(optional)</span></label>
           <textarea id="additionalComments" name="additionalComments" rows="3"></textarea>
           <div class="field-error"></div>
         </div>
@@ -336,7 +336,7 @@
       <img class="logo" src="/logo.svg" alt="Kharis Church" width="44" height="44" />
       <div>
         <h1>Request sent</h1>
-        <p>The finance team has it.</p>
+        <p>The venues team has it.</p>
       </div>
     </header>
 

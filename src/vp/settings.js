@@ -48,13 +48,13 @@ export const SETTING_DEFS = {
   },
   notifyFinanceOnSubmit: {
     type: "bool", default: true,
-    label: "Email finance on every submission",
+    label: "Email the venues team on every submission",
     help: "Turn off to rely on the review queue and the daily reminder instead."
   },
   reminderHour: {
     type: "int", min: 0, max: 23, default: 8,
     label: "Send the daily reminder at (hour, UK time)",
-    help: "The due-soon and overdue summary for the finance team."
+    help: "The due-soon and overdue summary for the venues team."
   },
   duplicateWindowDays: {
     type: "int", min: 1, max: 365, default: 30,
@@ -67,6 +67,22 @@ export const SETTING_DEFS = {
     help: "0 to 1. Lower catches more possible duplicates and asks more questions."
   }
 };
+
+/**
+ * The settings schema as the admin page needs it: key, label, help and type,
+ * in the order SETTING_DEFS declares them.
+ *
+ * The page used to carry its own copy of the labels, which meant adding a
+ * setting here left it invisible in the UI — exactly what happened to
+ * officeEmail, so nobody could change the church office address at all. One
+ * source, sent down the wire, makes that impossible rather than merely
+ * unlikely.
+ */
+export function settingFields() {
+  return Object.entries(SETTING_DEFS).map(([key, def]) => ({
+    key, label: def.label, help: def.help, type: def.type
+  }));
+}
 
 /** Defaults, with the ones that come from wrangler.jsonc filled in. */
 export function defaultSettings(env) {

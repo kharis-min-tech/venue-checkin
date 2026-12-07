@@ -17,7 +17,7 @@ import {
   ROLE_ACTIONS, ROLE_LABELS, adminCookie, adminPrincipal, blocksSelfApproval,
   requireAction, requireAdmin, signIn, signOutStatement
 } from "../auth.js";
-import { defaultSettings, getSettings, prepareSettingsUpdate, settingsStatements } from "../settings.js";
+import { defaultSettings, getSettings, prepareSettingsUpdate, settingsStatements, settingFields } from "../settings.js";
 import { audit, adminActor } from "../audit.js";
 import { baseUrl } from "../links.js";
 import { signedDocumentUrl } from "../tokens.js";
@@ -543,21 +543,33 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   // ───────────────────────── settings ─────────────────────────
 
   if (pathname === "/api/vp/admin/settings" && method === "GET") {
-    return json({ settings, defaults: defaultSettings(env) });
+    return json({ settings, defaults: defaultSettings(env), fields: settingFields() });
   }
 
   if (pathname === "/api/vp/admin/settings" && method === "PUT") {
+    // The org routes beside this one were guarded and this was not — which
+    // left the church office able to change the venues team email address,
+    // and so to point approval notices anywhere they liked.
+    requireAction(admin, "settings");
     const body = await readJson(request);
     const { values, fields } = await prepareSettingsUpdate(env, body);
     if (Object.keys(fields).length) throw new UserError("Please check the settings.", fields);
-    await env.DB.batch(settingsStatements(env, values, admin.name));
-    await audit(env, {
-      actor: adminActor(admin, request),
-      action: "settings.updated",
-      entityType: "setting",
-      summary: `${admin.name} changed ${Object.keys(values).length} setting(s)`,
-      after: values
-    });
+
+    // Pressing Save without changing anything is a normal thing to do, and it
+    // used to be a 500: prepareSettingsUpdate returns only what actually
+    // changed, so values was empty, and D1 rejects an empty batch outright.
+    // Nothing to write is a success with nothing written — and no audit line,
+    // because "changed 0 setting(s)" is noise in a log people have to read.
+    if (Object.keys(values).length) {
+      await env.DB.batch(settingsStatements(env, values, admin.name));
+      await audit(env, {
+        actor: adminActor(admin, request),
+        action: "settings.updated",
+        entityType: "setting",
+        summary: `${admin.name} changed ${Object.keys(values).length} setting(s)`,
+        after: values
+      });
+    }
     return json({ ok: true, settings: await getSettings(env) });
   }
 

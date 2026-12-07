@@ -429,3 +429,66 @@ describe("each team's queue", () => {
     expect(ids(toHandOver)).toEqual([waiting.id]);
   });
 });
+
+// ───────────────────────────── the settings form ─────────────────────────────
+
+describe("the settings form", () => {
+  it("sends the page every field, so a new setting cannot go missing", async () => {
+    const { cookie } = await venues();
+    const res = await call("/api/vp/admin/settings", { cookie });
+
+    const keys = res.json.fields.map((f) => f.key);
+    // The page builds the form from this list. It used to carry its own copy
+    // of the labels, and officeEmail was added to the server without it — so
+    // the church office address could not be changed from the UI at all.
+    expect(keys).toContain("officeEmail");
+    expect(keys).toContain("financeTeamEmail");
+    expect(keys).toEqual(Object.keys(res.json.settings));
+
+    // Every field has something to render.
+    for (const f of res.json.fields) {
+      expect(f.label, `${f.key} has no label`).toBeTruthy();
+    }
+
+    const office = res.json.fields.find((f) => f.key === "officeEmail");
+    expect(office.label).toBe("Church office email");
+  });
+
+  it("takes a save that changes nothing", async () => {
+    const { cookie } = await venues();
+    const before = await call("/api/vp/admin/settings", { cookie });
+
+    const res = await call("/api/vp/admin/settings", {
+      method: "PUT", cookie, body: before.json.settings
+    });
+
+    // Pressing Save without editing anything is a normal thing to do. It was
+    // a 500: only changed settings are written, so the batch was empty, and
+    // D1 rejects an empty batch.
+    expect(res.status).toBe(200);
+    expect(res.json.settings).toEqual(before.json.settings);
+  });
+
+  it("writes a real change, and records it", async () => {
+    const { cookie } = await venues();
+    const res = await call("/api/vp/admin/settings", {
+      method: "PUT", cookie, body: { officeEmail: "payments@example.org" }
+    });
+    expect(res.status).toBe(200);
+    expect(res.json.settings.officeEmail).toBe("payments@example.org");
+
+    const logged = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM vp_audit_log WHERE action = 'settings.updated'`
+    ).first();
+    expect(logged.n).toBe(1);
+  });
+
+  it("refuses the office, who have no say in the settings", async () => {
+    const { cookie } = await office();
+    const res = await call("/api/vp/admin/settings", {
+      method: "PUT", cookie, body: { officeEmail: "elsewhere@example.org" }
+    });
+    // The page hides the tab from them; this is the rule behind it.
+    expect(res.status).toBe(403);
+  });
+});
