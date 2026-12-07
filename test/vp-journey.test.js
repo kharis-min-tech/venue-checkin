@@ -28,6 +28,7 @@ import { vpApi } from "../src/vp/router.js";
 
 const ORIGIN = "http://localhost:8787";
 const PASSCODE = "test-vp-passcode";
+const OFFICE_PASSCODE = "test-vp-office-passcode";
 
 async function call(path, { method = "GET", body, cookie, ip = "203.0.113.7", form } = {}) {
   const headers = { "CF-Connecting-IP": ip };
@@ -48,12 +49,19 @@ async function call(path, { method = "GET", body, cookie, ip = "203.0.113.7", fo
   return { status: response.status, json, text, bytes: new Uint8Array(buffer), headers: response.headers };
 }
 
-async function signIn(name = "Ada Finance") {
+/**
+ * Sign in as one of the two teams. The passcode decides the role — there is
+ * nothing on the form that picks it — so signing in as the office means
+ * holding the office passcode.
+ */
+async function signIn(name = "Ada Finance", passcode = PASSCODE) {
   const res = await call("/api/vp/admin/login", {
-    method: "POST", body: { name, passcode: PASSCODE }, ip: "203.0.113.9"
+    method: "POST", body: { name, passcode }, ip: "203.0.113.9"
   });
   return (res.headers.get("Set-Cookie") || "").split(";")[0];
 }
+
+const signInOffice = (name = "Joy Office") => signIn(name, OFFICE_PASSCODE);
 
 /** A unique PDF, so the byte-identical-invoice check only fires when we mean it. */
 const pdfBytes = (marker) =>
@@ -269,15 +277,26 @@ describe("review and approval", () => {
 // ───────────────────────────── paying ─────────────────────────────
 
 describe("paying through the review screen", () => {
+  /**
+   * Submitted, reviewed, approved by the venues team and handed to the church
+   * office — everything that has to be true before a penny can move.
+   *
+   * `cookie` is the office session, because that is the team these tests are
+   * about: payments are the office's job and the venues cookie is refused.
+   */
   async function approved() {
     const { draft, res } = await submitOne();
     const id = res.json.request.id;
-    const cookie = await signIn();
-    await call(`/api/vp/admin/requests/${id}/review`, { method: "POST", cookie, body: {} });
+    const venues = await signIn();
+    await call(`/api/vp/admin/requests/${id}/review`, { method: "POST", cookie: venues, body: {} });
     await call(`/api/vp/admin/requests/${id}/approve`, {
-      method: "POST", cookie, body: { approvedAmount: "2400.00" }
+      method: "POST", cookie: venues, body: { approvedAmount: "2400.00" }
     });
-    return { id, cookie, draft };
+    await call(`/api/vp/admin/requests/${id}/send-to-office`, {
+      method: "POST", cookie: venues, body: {}
+    });
+    const cookie = await signInOffice();
+    return { id, cookie, venues, draft };
   }
 
   const payment = (over = {}) => ({

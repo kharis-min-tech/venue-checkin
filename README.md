@@ -16,7 +16,8 @@ Cloudflare Workers with a D1 database.
   admin review for it.
 - **Venue payments** at `/venue-payments`: anyone who has booked an outside venue
   on the church's behalf can send the invoice in without an account, and follow it
-  on a private link. Finance review, approve and pay behind a passcode at
+  on a private link. The venues team vet it and the church office pay it, each
+  behind their own passcode, at
   `/venue-payments/admin`, on a dashboard built from an append-only ledger.
 - **CSV export** of everyone who booked / checked in over any date range, and of
   the requisitions spend log.
@@ -66,7 +67,8 @@ npx wrangler d1 create venue-checkin-db
 npx wrangler secret put STAFF_PASSCODE                  # passcode for the staff dashboard
 npx wrangler secret put SESSION_SECRET                  # any long random string
 npx wrangler secret put REQUISITIONS_APPROVER_PASSCODE  # admin passcode for /requisitions review
-npx wrangler secret put VENUE_PAYMENTS_PASSCODE         # admin passcode for /venue-payments
+npx wrangler secret put VENUE_PAYMENTS_PASSCODE         # /venue-payments: the venues team
+npx wrangler secret put VENUE_PAYMENTS_OFFICE_PASSCODE  # /venue-payments: the church office
 
 # Email (AWS SES) — so new requisitions are emailed to the office.
 # These are the same IAM keys the kairos app uses for noreply@kharis.org.
@@ -147,11 +149,32 @@ requisitions features.
   documents, and lets them withdraw. A half-filled form is saved to that link.
   `/venue-payments/find/` emails someone all their links again; it gives the same
   answer whether or not it holds anything for the address.
-- **The admin area** (`/venue-payments/admin`) is the finance team's: a dashboard
-  built from the ledger, a review queue, the payment ledger, the venue register,
-  settings and the audit log. Every review, approval, payment and correction is
-  recorded against the name typed at sign-in. By default nobody can approve a
-  request submitted under their own name (a setting).
+- **The admin area** (`/venue-payments/admin`) is shared by two teams, who sign
+  in at the same page with different passcodes. The passcode decides which team
+  you are — there is no dropdown to pick from. Both see the dashboard, the
+  queue, the ledger, the venue register and the audit log; what they can *do*
+  differs, and neither can do the other's job:
+
+  | | Venues team | Church office |
+  |---|---|---|
+  | Review, ask for information, approve, reject | yes | — |
+  | Set the approved amount | yes | — |
+  | Send it to the church office | yes | — |
+  | Record a payment, reverse or adjust one | — | yes |
+  | Send it back to the venues team | — | yes |
+  | Edit venues and settings | yes | — |
+
+  Every review, approval, payment and correction is recorded against the name
+  typed at sign-in. By default nobody can approve a request submitted under
+  their own name (a setting).
+- **The handover is a deliberate step.** Approving says the booking is real and
+  this is the amount owed; it does not release the money. The venues team then
+  press **Send to the church office**, which is what tells the office there is
+  something to pay — and what the database checks before it will accept one. A
+  payment on a request that has not been handed over is refused by a trigger,
+  not merely by the page. The office can **send it back with a reason** if
+  something is wrong; nothing is cancelled and nothing is paid, and it waits
+  with the venues team again.
 - **Money is never overwritten.** A wrong payment is reversed or adjusted with a
   new line; both stay on the record. The audit log, the payments and the
   financial ledger are append-only in the database itself — triggers refuse an
@@ -165,34 +188,58 @@ requisitions features.
 npx wrangler r2 bucket create venue-payments-files
 ```
 
-**2. Set the passcode** for the finance admin area — a new secret, separate from
-the staff and requisitions ones:
+**2. Set the two passcodes** for the admin area — new secrets, separate from the
+staff and requisitions ones, and from each other:
 
 ```bash
-npx wrangler secret put VENUE_PAYMENTS_PASSCODE
+npx wrangler secret put VENUE_PAYMENTS_PASSCODE         # the venues team
+npx wrangler secret put VENUE_PAYMENTS_OFFICE_PASSCODE  # the church office
 ```
 
-Rotating it signs everyone out: the session cookie carries a hash of the passcode
-it was issued under.
+Give each team only its own. The passcode is the role, so someone who has the
+venues passcode cannot record a payment whatever name they sign in under.
+
+Rotating one signs out only that team: the session cookie carries a hash of the
+passcode it was issued under, so the other team keep working.
 
 `SESSION_SECRET` is reused for signing (under a different cookie name), so if the
 rest of the app is already deployed there is nothing else to set.
 
-**3. Check the variables** in `wrangler.jsonc`. `VENUE_PAYMENTS_FINANCE_EMAIL` is
-where new requests and the daily reminder go (currently `Finance@kharis.org`); it
-can also be changed from the admin **Settings** tab without a deploy. `EMAIL_FROM`
-is shared with the rest of the app and is unchanged.
+**3. Check the variables** in `wrangler.jsonc`:
+
+| Variable | Who it reaches | Currently |
+|---|---|---|
+| `VENUE_PAYMENTS_VENUES_EMAIL` | new requests, the daily reminder, send-backs | `venuebooking@kharis.org` |
+| `VENUE_PAYMENTS_OFFICE_EMAIL` | requests handed over for payment | `Office@kharis.org` |
+
+Both can also be changed from the admin **Settings** tab without a deploy, which
+is the quicker way if the office address turns out to be a different one.
+`VENUE_PAYMENTS_FINANCE_EMAIL` is kept as a fallback for the venues address so
+an existing deployment doesn't go quiet mid-upgrade. `EMAIL_FROM` is shared with
+the rest of the app and is unchanged.
 
 **4. Create the tables**, then deploy:
 
 ```bash
-npm run vp:migrate:local     # your local dev database
-npm run vp:migrate:remote    # the live database
+npm run vp:migrate:local            # your local dev database
+npm run vp:migrate:remote           # the live database
+npm run vp:migrate:office:local     # the two-team handover, locally
+npm run vp:migrate:office:remote    # the two-team handover, live
 npm run deploy
 ```
 
+The second migration is additive — five columns, an index and a trigger — and is
+safe to run on a database that already holds requests. Nothing is rewritten, so
+it cannot fail halfway. Requests already approved before it runs are treated as
+still with the venues team, waiting to be sent over.
+
+Run it once per database. SQLite has no `ADD COLUMN IF NOT EXISTS`, so a second
+run stops with `duplicate column name` — which means only that it has already
+been applied, and nothing has changed.
+
 The same tables are in `schema.sql` (as `CREATE TABLE IF NOT EXISTS`), so a brand
-new database gets them from `npm run db:init:remote` and needs no migration.
+new database gets all of it — the handover included — from `npm run db:init:remote`
+and needs neither migration.
 
 Without AWS keys nothing breaks: the Worker logs each email instead of sending
 it, exactly as requisitions already does.
@@ -209,10 +256,26 @@ refuses to run if you pass `--remote`.
 
 ### Everyday admin
 
-**Change the finance email:** admin → *Settings* → *Finance team email*.
+**Change either team's email:** admin → *Settings* → *Venues team email* /
+*Church office email*. Takes effect on the next email; no deploy.
 
-**Change the passcode:** `npx wrangler secret put VENUE_PAYMENTS_PASSCODE`, then
-`npm run deploy`. Everyone signs in again.
+**Change a passcode:** `npx wrangler secret put VENUE_PAYMENTS_PASSCODE` (venues)
+or `VENUE_PAYMENTS_OFFICE_PASSCODE` (office), then `npm run deploy`. Only that
+team signs in again.
+
+**Find the work:** the queue has a chip for each team's pile — *With the church
+office* is what the office owe a payment on; *Waiting to go to the office* is
+approved work the venues team have not passed on yet, which is the list that
+otherwise goes unwatched, because the requestor is waiting and nobody is acting.
+
+**Send one to the office:** open it → *Send to the church office*. The office and
+the requestor are both emailed, and the requestor's tracking page starts saying
+the church office have it.
+
+**Send one back:** open it → *Send back to the venues team*, with a reason. The
+reason goes to the venues team and onto the request's history. Nothing is
+cancelled and nothing is paid. One that has already been part-paid can't be sent
+back — reverse the payment first.
 
 **Let someone approve their own request:** admin → *Settings* → *Allow approving
 your own request*. Off by default.

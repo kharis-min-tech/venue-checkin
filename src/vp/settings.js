@@ -13,10 +13,18 @@ import { all, first, uuid } from "./db.js";
 import { nowISO } from "../util.js";
 
 export const SETTING_DEFS = {
+  // The storage key is still financeTeamEmail. Renaming it would orphan the
+  // stored row on any database where it has already been edited, for no gain
+  // the user can see — what they read is the label.
   financeTeamEmail: {
     type: "email",
-    label: "Finance team email",
-    help: "Where new submissions and the daily reminder are sent. Defaults to VENUE_PAYMENTS_FINANCE_EMAIL in wrangler.jsonc."
+    label: "Venues team email",
+    help: "Where new requests and the daily reminder go — the team who check the booking is real. Defaults to VENUE_PAYMENTS_VENUES_EMAIL in wrangler.jsonc."
+  },
+  officeEmail: {
+    type: "email",
+    label: "Church office email",
+    help: "Where a request goes once the venues team approve it and send it on to be paid. Defaults to VENUE_PAYMENTS_OFFICE_EMAIL in wrangler.jsonc."
   },
   maxUploadMb: {
     type: "int", min: 1, max: 50, default: 20,
@@ -64,8 +72,40 @@ export const SETTING_DEFS = {
 export function defaultSettings(env) {
   const out = {};
   for (const [key, def] of Object.entries(SETTING_DEFS)) out[key] = def.default;
-  out.financeTeamEmail = (env && env.VENUE_PAYMENTS_FINANCE_EMAIL) || "";
+  // VENUE_PAYMENTS_FINANCE_EMAIL is read as a fallback because it is what the
+  // first deployment set, before there were two teams. A deployment that only
+  // has the old variable keeps working and keeps sending new requests to it.
+  out.financeTeamEmail =
+    (env && (env.VENUE_PAYMENTS_VENUES_EMAIL || env.VENUE_PAYMENTS_FINANCE_EMAIL)) || "";
+  out.officeEmail = (env && env.VENUE_PAYMENTS_OFFICE_EMAIL) || "";
   return out;
+}
+
+/**
+ * Where new requests, the daily reminder and send-backs go: the venues team.
+ */
+export function venuesEmail(env, settings) {
+  return (
+    (settings && settings.financeTeamEmail) ||
+    (env && (env.VENUE_PAYMENTS_VENUES_EMAIL || env.VENUE_PAYMENTS_FINANCE_EMAIL)) ||
+    ""
+  );
+}
+
+/**
+ * Where "this is approved, please pay it" goes: the church office.
+ *
+ * Falls back to the venues team rather than to nothing. An unset office
+ * address should mean the handover email lands somewhere a person reads, not
+ * that it is silently dropped — the handover itself still happened, and the
+ * request is sitting in the office queue either way.
+ */
+export function officeEmail(env, settings) {
+  return (
+    (settings && settings.officeEmail) ||
+    (env && env.VENUE_PAYMENTS_OFFICE_EMAIL) ||
+    venuesEmail(env, settings)
+  );
 }
 
 function coerce(def, raw) {

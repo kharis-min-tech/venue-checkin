@@ -232,6 +232,63 @@ export const TEMPLATES = {
 
   // ───────────────── to the finance team ─────────────────
 
+  // ── The handover: venues team → church office ─────────────────────────────
+
+  /** To the church office: there is money to pay. */
+  office_ready_for_payment: {
+    subject: (p) => `Ready to pay: ${p.reference} — ${p.venueName} (${money(p.approvedPence)})`,
+    html: (p) => layout({
+      heading: `Ready to pay: ${esc(money(p.approvedPence))}`,
+      lead: `The venues team have checked the booking for <strong>${esc(p.reference)}</strong> and approved <strong>${esc(money(p.approvedPence))}</strong>${
+        p.dueDate ? `, due <strong>${esc(formatDate(p.dueDate))}</strong>` : ""
+      }. It's with the church office now.`,
+      body: table([
+        ...summaryLines(p).map(([k, v]) => row(k, v)),
+        row("Approved by the venues team", p.sentBy),
+        row("Requested by", p.requestorName),
+        row("Branch", p.branchName),
+        row("Department", p.departmentName),
+        p.note ? row("Note", p.note) : ""
+      ]),
+      cta: button(p.adminUrl, "Record the payment"),
+      footer: `If something doesn't look right, send it back to the venues team from the same screen rather than paying it.`
+    }),
+    text: (p) => `Ready to pay: ${p.reference}\n\nThe venues team approved ${money(p.approvedPence)}${
+      p.dueDate ? `, due ${formatDate(p.dueDate)}` : ""
+    }.\nApproved by: ${p.sentBy}\n\n${textSummary(p)}${
+      p.note ? `\nNote: ${p.note}\n` : ""
+    }\nRecord the payment: ${p.adminUrl}\n`
+  },
+
+  /** To the requestor: who is holding it now, and who to chase. */
+  requestor_sent_to_office: {
+    subject: (p) => `${p.reference} is with the church office for payment`,
+    html: (p) => layout({
+      heading: "Your request is with the church office",
+      lead: `The venues team have checked <strong>${esc(p.reference)}</strong> against the booking and approved <strong>${esc(money(p.approvedPence))}</strong>. It has gone to the church office to be paid${
+        p.dueDate ? `, and is due <strong>${esc(formatDate(p.dueDate))}</strong>` : ""
+      }. We'll email you again once the payment has been made.`,
+      body: htmlSummary(p),
+      cta: button(p.trackUrl, "Follow your request")
+    }),
+    text: (p) => `${p.reference} is with the church office for payment.\n\nThe venues team approved ${money(p.approvedPence)}${
+      p.dueDate ? `, due ${formatDate(p.dueDate)}` : ""
+    }. You'll hear from us again when it has been paid.\n\n${textSummary(p)}\n\n${trackFooter(p)}\n`
+  },
+
+  /** To the venues team: the office has sent one back, and why. */
+  venues_returned: {
+    subject: (p) => `Sent back by the church office: ${p.reference}`,
+    html: (p) => layout({
+      heading: "The church office sent this back",
+      lead: `<strong>${esc(p.returnedBy)}</strong> at the church office has sent <strong>${esc(p.reference)}</strong> back to the venues team rather than paying it. The reason given was:`,
+      body: `<blockquote style="margin:0 0 4px;padding:12px 16px;background:#fff6f7;border-left:3px solid #e11d48;border-radius:6px;font-size:15px;line-height:1.6;color:${INK}">${esc(p.reason)}</blockquote>${htmlSummary(p)}`,
+      cta: button(p.adminUrl, "Open this request"),
+      footer: `It is approved and waiting with the venues team. Nothing has been paid.`
+    }),
+    text: (p) => `${p.reference} was sent back by the church office.\n\nSent back by: ${p.returnedBy}\nReason: ${p.reason}\n\nNothing has been paid. ${textSummary(p)}\n\nOpen it: ${p.adminUrl}\n`
+  },
+
   finance_new_request: {
     subject: (p) => `New venue payment request ${p.reference} — ${p.venueName}`,
     html: (p) => layout({

@@ -18,6 +18,8 @@
     "vp:ddl": "node scripts/vp-ddl.mjs",
     "vp:migrate:local": "wrangler d1 execute venue-checkin-db --local --file=./migrations/003_venue_payments.sql",
     "vp:migrate:remote": "wrangler d1 execute venue-checkin-db --remote --file=./migrations/003_venue_payments.sql",
+    "vp:migrate:office:local": "wrangler d1 execute venue-checkin-db --local --file=./migrations/004_venue_payments_office_handover.sql",
+    "vp:migrate:office:remote": "wrangler d1 execute venue-checkin-db --remote --file=./migrations/004_venue_payments_office_handover.sql",
     "vp:demo": "node scripts/vp-demo.mjs"
   },
   "devDependencies": {

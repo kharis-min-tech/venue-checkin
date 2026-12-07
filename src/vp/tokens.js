@@ -53,10 +53,14 @@ export async function sha256Hex(data) {
 /**
  * Who a document link was issued to:
  *   "a:<sessionFingerprint>"  a signed-in admin (the route re-checks the session)
- *   "r:<requestId>"           the holder of that request's tracking link
+ *   "r:<requestId>"           the holder of that request’s tracking link
  *   "d:<documentId>"          whoever just uploaded that file (preview only)
+ *
+ * An admin principal carries its team as well — "a:venues:<fingerprint>" — so
+ * rotating one team’s passcode invalidates that team’s outstanding links and
+ * leaves the other’s alone. Hence the optional second segment.
  */
-const PRINCIPAL_RE = /^[ard]:[A-Za-z0-9_-]{8,64}$/;
+const PRINCIPAL_RE = /^[ard]:(?:[A-Za-z0-9_-]{1,16}:)?[A-Za-z0-9_-]{8,64}$/;
 
 /** A time-limited document URL. The signature binds it to one principal and expiry. */
 export async function signedDocumentUrl(secret, docId, principal, opts = {}) {

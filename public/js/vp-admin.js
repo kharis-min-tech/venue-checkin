@@ -77,6 +77,10 @@
   function showApp() {
     $("app-view").classList.remove("hide");
     $("who").textContent = me.name;
+    // Which team you are signed in as, beside your name: the two teams see
+    // different buttons, so it has to be obvious which one you are.
+    const badge = $("who-role");
+    if (badge) badge.textContent = me.roleLabel || "";
     const initial = query().tab;
     tab = ["dashboard", "queue", "payments", "venues", "settings", "audit"].includes(initial)
       ? initial : "dashboard";
@@ -667,6 +671,18 @@
 
   // ───────────────────────────── the queue ─────────────────────────────
 
+  /**
+   * Which team is holding it. Shown only while it is somebody's to act on —
+   * on a paid, rejected or cancelled request the status already says all
+   * there is to say, and a second chip beside it would be noise.
+   */
+  function stageChip(r) {
+    if (!r || r.stage === "DONE") return "";
+    if (r.stage === "OFFICE") return `<span class="vp-stage vp-stage--office">With the church office</span>`;
+    if (r.status === "APPROVED") return `<span class="vp-stage vp-stage--wait">Waiting to go to the office</span>`;
+    return `<span class="vp-stage">With the venues team</span>`;
+  }
+
   function queueFilters() {
     const q = query();
     return {
@@ -679,6 +695,7 @@
       sort: q.sort || "submitted_desc",
       due: q.due || "",
       flagged: q.flagged || "",
+      stage: q.stage || "",
       limit: q.limit || "50",
       offset: q.offset || "0"
     };
@@ -738,6 +755,11 @@
         <button type="button" class="vp-chip ${f.flagged === "1" ? "on" : ""}" data-f="flagged:1">Possible duplicates</button>
         <button type="button" class="vp-chip ${f.status === "SUBMITTED,UNDER_REVIEW" ? "on" : ""}" data-f="status:SUBMITTED,UNDER_REVIEW">To review</button>
         <button type="button" class="vp-chip ${f.status === "APPROVED,PARTIALLY_PAID" ? "on" : ""}" data-f="status:APPROVED,PARTIALLY_PAID">To pay</button>
+        ${/* Each team's own queue. "Waiting to go over" is the one that
+              otherwise goes unwatched: approved by the venues team and never
+              passed on, so the requestor is waiting and nobody is acting. */ ""}
+        <button type="button" class="vp-chip ${f.stage === "OFFICE" ? "on" : ""}" data-f="stage:OFFICE">With the church office</button>
+        <button type="button" class="vp-chip ${f.stage === "AWAITING_HANDOVER" ? "on" : ""}" data-f="stage:AWAITING_HANDOVER">Waiting to go to the office</button>
       </div>
 
       <div class="vp-money-grid">
@@ -803,6 +825,7 @@
           <div class="vp-row-title">
             <span class="vp-ref">${esc(r.reference)}</span>
             ${badge(r.status, r.statusLabel)}
+            ${stageChip(r)}
             ${r.duplicateState === "FLAGGED" ? `<span class="vp-flag">${ICONS.flag} possible duplicate</span>` : ""}
           </div>
           <div class="vp-row-meta">
@@ -862,7 +885,7 @@
 
     $("panel-body").innerHTML = `
       <div class="vp-bar">
-        <div>${badge(r.status, r.statusLabel)} ${
+        <div>${badge(r.status, r.statusLabel)} ${stageChip(r)} ${
           r.duplicateState === "FLAGGED" ? `<span class="vp-flag">${ICONS.flag} possible duplicate</span>` : ""
         }</div>
         <div>${dueLabel(r.dueIndicator, r.dueDate)}</div>
@@ -1031,8 +1054,19 @@
     reject: ["SUBMITTED", "UNDER_REVIEW", "INFORMATION_REQUIRED"],
     cancel: ["SUBMITTED", "UNDER_REVIEW", "INFORMATION_REQUIRED", "APPROVED", "PARTIALLY_PAID"],
     payment: ["APPROVED", "PARTIALLY_PAID"],
-    correction: ["APPROVED", "PARTIALLY_PAID", "PAID"]
+    correction: ["APPROVED", "PARTIALLY_PAID", "PAID"],
+    send_to_office: ["APPROVED"],
+    return_to_venues: ["APPROVED"]
   };
+
+  /**
+   * May this team do this at all? The server sent the list when we signed in,
+   * and checks the very same list before acting — so this hides buttons that
+   * would be refused rather than deciding anything itself.
+   */
+  function allowed(action) {
+    return (me.can || []).includes(action);
+  }
 
   /**
    * Payments there is still something left to correct on. A payment already
@@ -1049,19 +1083,46 @@
     const area = $("action-area");
     const act = (id, label, cls) =>
       `<button type="button" class="btn ${cls || ""} btn--sm" data-act="${id}">${esc(label)}</button>`;
-    const can = (id) => ACTION_FROM[id].includes(r.status);
+    // Both halves have to pass: the request has to be at the right point in
+    // the workflow, AND this team has to be the one whose job it is.
+    const can = (id) => allowed(id) && ACTION_FROM[id].includes(r.status);
 
     const buttons = [];
     if (can("review")) buttons.push(act("review", "Start reviewing"));
     if (can("information")) buttons.push(act("information", "Ask for information", "btn--ghost"));
     if (can("approve") && !current.selfApproval) buttons.push(act("approve", "Approve", "btn--success"));
-    if (can("payment")) buttons.push(act("payment", "Record a payment", "btn--success"));
+    // The handover. Offered only once it is approved and still here.
+    if (can("send_to_office") && r.canSendToOffice) {
+      buttons.push(act("send_to_office", "Send to the church office", "btn--success"));
+    }
+    // Paying needs the handover as well as the right status: once the office
+    // sends one back, the stage is VENUES again and the database refuses the
+    // payment — so the button has to go with it, or it offers a refusal.
+    if (can("payment") && r.stage === "OFFICE") {
+      buttons.push(act("payment", "Record a payment", "btn--success"));
+    }
     if (can("correction") && correctablePayments().length) {
       buttons.push(act("correction", "Correct a payment", "btn--ghost"));
     }
+    if (can("return_to_venues") && r.canReturnToVenues) {
+      buttons.push(act("return_to_venues", "Send back to the venues team", "btn--ghost"));
+    }
     if (can("reject")) buttons.push(act("reject", "Reject", "btn--danger"));
     if (can("cancel")) buttons.push(act("cancel", "Cancel", "btn--danger"));
-    if (r.duplicateState === "FLAGGED") buttons.push(act("duplicate", "Not a duplicate", "btn--ghost"));
+    if (allowed("approve") && r.duplicateState === "FLAGGED") {
+      buttons.push(act("duplicate", "Not a duplicate", "btn--ghost"));
+    }
+
+    // When there is nothing to do, say why — "nothing here" reads as a bug
+    // when the real answer is that the other team is holding it.
+    const idle =
+      r.stage === "DONE" ? "This request is closed. Nothing further to do."
+      : r.status === "INFORMATION_REQUIRED" ? "Waiting on the requestor to reply."
+      : r.stage === "OFFICE" && me.role === "venues"
+        ? `Sent to the church office${r.sentToOfficeBy ? ` by ${esc(r.sentToOfficeBy)}` : ""}. They pay it from here — or send it back if something's wrong.`
+      : r.stage === "VENUES" && me.role === "office"
+        ? "The venues team are still checking this against the booking. It comes to the office once they approve it and send it on."
+      : "Nothing for your team to do on this one.";
 
     area.innerHTML = buttons.length
       ? `<div class="vp-split mt">${buttons.join("")}</div>
@@ -1070,7 +1131,7 @@
                 and then it can be approved.</p>`
            : ""}
          <div id="act-form"></div>`
-      : `<p class="hint mt">This request is closed. Nothing further to do.</p>`;
+      : `<p class="hint mt">${idle}</p>`;
 
     area.querySelectorAll("[data-act]").forEach((button) => {
       button.addEventListener("click", () => actionForm(button.dataset.act));
@@ -1161,6 +1222,44 @@
         confirm: "Cancel the request",
         cls: "btn--danger",
         send: () => api(`/api/vp/admin/requests/${r.id}/cancel`, {
+          method: "POST", body: { reason: val("a-reason") }
+        })
+      },
+      send_to_office: {
+        title: "Send to the church office for payment",
+        body: `<p class="hint">
+                 You've checked this against the booking and approved
+                 <strong>${money(r.approvedPence)}</strong>. Sending it on tells the church
+                 office there's money to pay, and tells ${esc(r.requestor.firstName || "the requestor")}
+                 who has it now. The office can't record a payment until you do this.
+               </p>
+               <div class="field" data-field="note">
+                 <label for="a-note">Anything the office should know? <span class="opt">(optional)</span></label>
+                 <textarea id="a-note" rows="2"
+                   placeholder="Pay by the 15th, the venue holds the date until then."></textarea>
+                 <div class="field-error"></div>
+               </div>`,
+        confirm: "Send to the church office",
+        cls: "btn--success",
+        send: () => api(`/api/vp/admin/requests/${r.id}/send-to-office`, {
+          method: "POST", body: { note: val("a-note") }
+        })
+      },
+      return_to_venues: {
+        title: "Send back to the venues team",
+        body: `<p class="hint">
+                 This goes back to the venues team instead of being paid. Nothing is
+                 cancelled and nothing is paid — it stays approved at
+                 <strong>${money(r.approvedPence)}</strong> and waits with them.
+               </p>
+               <div class="field" data-field="reason">
+                 <label for="a-reason">What's wrong with it?</label>
+                 <textarea id="a-reason" rows="3"
+                   placeholder="The invoice is for a different date to the booking."></textarea>
+                 <div class="field-error"></div>
+               </div>`,
+        confirm: "Send it back",
+        send: () => api(`/api/vp/admin/requests/${r.id}/return-to-venues`, {
           method: "POST", body: { reason: val("a-reason") }
         })
       },

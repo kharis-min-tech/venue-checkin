@@ -25,7 +25,66 @@ const T = {
   correction:   { from: ["APPROVED", "PARTIALLY_PAID", "PAID"], to: ["APPROVED", "PARTIALLY_PAID", "PAID"] }
 };
 
-const ACTION_PAST = {
+/**
+ * The handover stage, which sits on top of APPROVED rather than beside it.
+ *
+ * 'SENT_TO_OFFICE' is not a status: adding one would mean altering the CHECK
+ * constraint on vp_requests.status, which SQLite can only do by rebuilding the
+ * table. A stage column needs no rebuild and the database still enforces it —
+ * see vp_payments_require_handover in src/vp/ddl.js, which refuses a payment
+ * against a request that has not been handed over.
+ */
+export const STAGE = {
+  /** With the venues team: not approved yet, or approved and not handed over. */
+  VENUES: "VENUES",
+  /** Handed to the church office, waiting to be paid. */
+  OFFICE: "OFFICE",
+  /** Nothing further to do: paid, rejected or cancelled. */
+  DONE: "DONE"
+};
+
+/** Where a request is now, from the row. */
+export function stageOf(row) {
+  const status = row && row.status;
+  if (status === "PAID" || status === "REJECTED" || status === "CANCELLED") return STAGE.DONE;
+  const handedOver = !!(row && (row.sent_to_office_at || row.sentToOfficeAt));
+  if ((status === "APPROVED" || status === "PARTIALLY_PAID") && handedOver) return STAGE.OFFICE;
+  return STAGE.VENUES;
+}
+
+export const STAGE_LABELS = {
+  VENUES: "With the venues team",
+  OFFICE: "With the church office",
+  DONE: "Finished"
+};
+
+/**
+ * What a requestor is told, which is the thing they actually want to know:
+ * who is holding it and what happens next.
+ */
+export const STAGE_EXPLAIN = {
+  VENUES: "The venues team are checking this against the booking.",
+  OFFICE: "The venues team have approved it and passed it to the church office to pay.",
+  DONE: "Nothing further is needed."
+};
+
+/** Only an approved request that hasn't gone over yet can be handed over. */
+export function canSendToOffice(row) {
+  return row && row.status === "APPROVED" && !row.sent_to_office_at;
+}
+
+/**
+ * The office can send back anything it is holding and hasn't part-paid.
+ *
+ * Once money has gone out, sending back would leave the venues team holding a
+ * request the office has already partly paid — so a part-paid request is
+ * corrected or cancelled instead, never returned.
+ */
+export function canReturnToVenues(row) {
+  return row && row.status === "APPROVED" && !!row.sent_to_office_at;
+}
+
+export const ACTION_PAST = {
   submit: "submitted",
   start_review: "moved to review",
   request_info: "sent back for information",
@@ -34,7 +93,9 @@ const ACTION_PAST = {
   reject: "rejected",
   cancel: "cancelled",
   payment: "paid",
-  correction: "corrected"
+  correction: "corrected",
+  send_to_office: "sent to the church office",
+  return_to_venues: "sent back to the venues team"
 };
 
 export function canTransition(action, from, to) {

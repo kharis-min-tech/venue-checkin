@@ -223,7 +223,10 @@ export function generateDemoData({
                : "APPROVED";
       }
 
-      const admin = pick(["Ada Finance", "Tunde Finance", "Joy Finance"]);
+      const admin = pick(["Ada Venues", "Tunde Venues", "Joy Venues"]);
+      // The church office are different people from the venues team — that is
+      // the whole point of the split, so the demo data shows two sets of names.
+      const officeAdmin = pick(["Grace Office", "Caleb Office", "Ruth Office"]);
       const reviewDate = addDays(submittedDate, between(1, 5));
       const approvedDate = addDays(submittedDate, between(2, 12));
       const approvedPence =
@@ -263,7 +266,8 @@ export function generateDemoData({
             invoice_id, invoice_number, invoice_date, due_date, currency_code,
             invoice_total_pence, requested_pence, approved_pence, paid_pence, payment_type,
             declaration_at, duplicate_state, submitted_at, review_started_at,
-            approved_at, approved_by, rejected_at, rejection_reason,
+            approved_at, approved_by, sent_to_office_at, sent_to_office_by,
+            rejected_at, rejection_reason,
             cancelled_at, cancellation_reason, paid_at, version, last_op_id, created_at, updated_at)
          VALUES (${q(id)}, ${q(reference)}, ${q(accessToken)}, ${q(status)},
                  ${q(firstName)}, ${q(lastName)}, ${q(email)}, ${q(`020 7${between(1000000, 9999999)}`)},
@@ -279,6 +283,15 @@ export function generateDemoData({
                  ${["UNDER_REVIEW", "INFORMATION_REQUIRED", "APPROVED", "PARTIALLY_PAID", "PAID", "REJECTED"].includes(status) ? q(isoAt(statusDates.review, 11)) : "NULL"},
                  ${willApprove ? q(isoAt(statusDates.approved, 11)) : "NULL"},
                  ${willApprove ? q(admin) : "NULL"},
+                 ${/* The handover to the church office. Approved work that has been
+                      paid, or is waiting to be, has by definition gone over —
+                      and the database refuses a payment without it. A slice of
+                      the merely-approved is deliberately left un-handed-over,
+                      so the "waiting to go to the office" queue has something
+                      in it to look at. */ ""}
+                 ${willApprove && (status !== "APPROVED" || rand() > 0.3)
+                     ? q(isoAt(addDays(statusDates.approved, between(0, 2)), 12)) : "NULL"},
+                 ${willApprove && (status !== "APPROVED" || rand() > 0.3) ? q(officeAdmin) : "NULL"},
                  ${status === "REJECTED" ? q(isoAt(statusDates.approved, 11)) : "NULL"},
                  ${status === "REJECTED" ? q(pick(["Booking was not authorised", "Invoice already paid by the office", "Duplicate of an earlier request"])) : "NULL"},
                  ${status === "CANCELLED" ? q(isoAt(statusDates.approved, 11)) : "NULL"},

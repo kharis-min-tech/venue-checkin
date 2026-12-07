@@ -27,6 +27,20 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { generateDemoData } from "./vp-demo-data.mjs";
 
+const VP_START = "-- >>> VENUE PAYMENTS";
+const VP_END = "-- <<< VENUE PAYMENTS";
+
+/** The `vp_` DDL as schema.sql holds it: generated, current, and idempotent. */
+function vpSchemaBlock() {
+  const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
+  const from = schema.indexOf(VP_START);
+  const to = schema.indexOf(VP_END, from);
+  if (from === -1 || to === -1) {
+    throw new Error("schema.sql has no Venue Payments block — run `npm run vp:ddl`");
+  }
+  return schema.slice(from, to);
+}
+
 const DATABASE = "venue-checkin-db";
 
 // ── refusal 1: the arguments ──
@@ -134,7 +148,14 @@ try {
       ...TABLES.map((t) => `DELETE FROM ${t};`)
     ].join("\n")));
     console.log("Re-applying the schema, so the triggers come back…");
-    d1(write("01-schema.sql", readFileSync(new URL("../migrations/003_venue_payments.sql", import.meta.url), "utf8")));
+    // The generated block from schema.sql, not the migrations. Every statement
+    // in it is CREATE … IF NOT EXISTS, so re-applying it to a database that
+    // still has its tables does nothing but put the triggers back — which is
+    // the whole point here. Migrations can't do that: an ALTER TABLE is not
+    // idempotent, so replaying one against a database that already has the
+    // column stops with "duplicate column name". And the block is generated
+    // from src/vp/ddl.js, so it cannot fall behind the real schema.
+    d1(write("01-schema.sql", vpSchemaBlock()));
   }
 
   console.log(`Generating ${months} months of history to ${endDate}…`);
@@ -166,7 +187,9 @@ Have a look:
 
   npm run dev
   then open  http://localhost:8787/venue-payments/admin/
-  and sign in with the passcode in .dev.vars (VENUE_PAYMENTS_PASSCODE).
+  and sign in with either passcode from .dev.vars — VENUE_PAYMENTS_PASSCODE for
+  the venues team, VENUE_PAYMENTS_OFFICE_PASSCODE for the church office. The
+  passcode decides which team you are, and the two see different buttons.
 
 The dashboard's figures are rebuilt from the ledger on every request, so the
 12-month breakdown, the balances and every drill-down all reconcile.

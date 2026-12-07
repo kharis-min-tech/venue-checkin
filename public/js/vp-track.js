@@ -75,21 +75,37 @@
   }
 
   // What each status means to the person who asked, in their words not ours.
+  //
+  // Two teams handle this: the venues team check the booking is real, then
+  // pass it to the church office to pay. The requestor is told which of them
+  // has it, because "approved" on its own doesn't answer the only question
+  // they actually have — who do I chase, and for what?
   const EXPLAIN = {
-    DRAFT: "You haven't sent this yet. Nothing has gone to the finance team.",
-    SUBMITTED: "The finance team has it and will look at it shortly.",
-    UNDER_REVIEW: "Someone in the finance team is going through it now.",
+    DRAFT: "You haven't sent this yet. Nobody has seen it.",
+    SUBMITTED: "The venues team have it and will check it against the booking shortly.",
+    UNDER_REVIEW: "The venues team are going through it now.",
     INFORMATION_REQUIRED: "We need something from you before we can go further.",
-    APPROVED: "Approved. The payment is now in the queue to go out.",
+    APPROVED: "The venues team have approved it. It goes to the church office next, to be paid.",
     PARTIALLY_PAID: "Part of this has been paid. The rest is still to come.",
     PAID: "Paid in full. Nothing further is needed from you.",
     REJECTED: "This one wasn't approved. The reason is below.",
     CANCELLED: "This request was withdrawn and won't be paid."
   };
 
+  /** Once it is with the office, that is the more useful thing to say. */
+  function explain(r) {
+    if (r.stage === "OFFICE" && r.status === "APPROVED") {
+      return "The venues team have approved it and passed it to the church office to pay.";
+    }
+    if (r.stage === "OFFICE" && r.status === "PARTIALLY_PAID") {
+      return "Part of this has been paid by the church office. The rest is still to come.";
+    }
+    return EXPLAIN[r.status] || "";
+  }
+
   function renderStatus(r) {
     $("status-title").textContent = r.statusLabel;
-    $("status-sub").textContent = EXPLAIN[r.status] || "";
+    $("status-sub").textContent = explain(r);
     // No status badge here: the heading above already says "Partially Paid" in
     // words, and a chip repeating it is noise on a 390px screen. What the
     // heading cannot say is whether the date has passed, so that is what goes

@@ -111,6 +111,11 @@ describe("the audit log is append-only", () => {
 describe("payments and the ledger are append-only", () => {
   async function seedPayment(requestId, amount = 40000) {
     const id = uuid();
+    // vp_payments_require_handover refuses a payment against a request the
+    // venues team still hold. These tests are about the append-only rules, not
+    // the handover, so the request is marked as handed over first.
+    await run(`UPDATE vp_requests SET sent_to_office_at = ?, sent_to_office_by = ?
+            WHERE id = ? AND sent_to_office_at IS NULL`, nowISO(), "Ada Finance", requestId);
     await run(
       `INSERT INTO vp_payments
          (id, request_id, kind, amount_pence, currency_code, payment_date, method,
@@ -156,6 +161,8 @@ describe("payments and the ledger are append-only", () => {
 
   it("refuses two payments sharing an idempotency key", async () => {
     const requestId = await seedRequest();
+    await run(`UPDATE vp_requests SET sent_to_office_at = ?, sent_to_office_by = ? WHERE id = ?`,
+      nowISO(), "Ada Finance", requestId);
     const key = uuid();
     const insert = (id) =>
       run(
