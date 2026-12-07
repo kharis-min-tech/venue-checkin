@@ -17,7 +17,7 @@
 import { json } from "../../util.js";
 import { match } from "../router.js";
 import { ForbiddenError, NotFoundError } from "../errors.js";
-import { readAdmin } from "../auth.js";
+import { readAdmin, adminPrincipal } from "../auth.js";
 import { verifyDocumentSignature } from "../tokens.js";
 import { getDocument, readDocumentBody } from "../documents.js";
 import { getRequestByToken } from "../requests.js";
@@ -45,6 +45,12 @@ export async function fileRoutes(request, env, url, pathname, method) {
   if (principal.startsWith("a:")) {
     const admin = await readAdmin(request, env);
     if (!admin) throw new ForbiddenError("Please sign in to the admin area again.");
+    // The principal names the role it was issued for. Re-deriving it from the
+    // live session means a link issued to one team stops working the moment
+    // that team’s passcode is rotated, even if the other team’s has not been.
+    if (principal !== (await adminPrincipal(env, admin))) {
+      throw new ForbiddenError("That link is no longer valid.");
+    }
   } else if (principal.startsWith("r:")) {
     const row = await getRequestByToken(env, principal.slice(2));
     if (!row) throw new ForbiddenError("That link is no longer valid.");

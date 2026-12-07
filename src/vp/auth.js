@@ -1,10 +1,24 @@
 /**
  * The Venue Payments admin gate.
  *
- * There are no accounts. Finance sign in with a single shared passcode
- * (the VENUE_PAYMENTS_PASSCODE secret) AND the name they type at sign-in, and
- * that name is recorded against every review, approval, payment and
- * correction they make — so the audit trail still says who did what.
+ * There are no accounts. A team signs in with their shared passcode AND the
+ * name they type at sign-in, and that name is recorded against every review,
+ * approval, payment and correction they make — so the audit trail still says
+ * who did what.
+ *
+ * There are two teams, and they hold different passcodes:
+ *
+ *   venues  (VENUE_PAYMENTS_PASSCODE)        vet that the booking is real and
+ *                                            approved, set the amount owed,
+ *                                            then hand it to the office.
+ *   office  (VENUE_PAYMENTS_OFFICE_PASSCODE) pay what the venues team has
+ *                                            handed over, or send it back.
+ *
+ * Neither can do the other's job. That separation is the point: one person
+ * should not be able to both vet a booking and pay for it. The role lives in
+ * the session, every route checks it, and ROLE_ACTIONS below is the single
+ * table both the server and the admin page read, so the buttons on screen and
+ * the rules on the server can't drift apart.
  *
  * The session is a signed, HTTP-only cookie, as in the staff and requisitions
  * areas: the same SESSION_SECRET signing from src/util.js, a separate cookie
@@ -34,17 +48,78 @@ async function passcodeFingerprint(passcode) {
   return (await sha256Hex(String(passcode ?? ""))).slice(0, 16);
 }
 
+export const ROLES = ["venues", "office"];
+
+export const ROLE_LABELS = {
+  venues: "Venues team",
+  office: "Church office"
+};
+
+/**
+ * What each role may do. The API checks this before every action and the admin
+ * page draws its buttons from the same table, sent down with the session.
+ *
+ * "cancel" is deliberately on both: a booking falls through at either stage,
+ * and whoever hears about it first should be able to close it. The name and
+ * reason are recorded either way.
+ */
+export const ROLE_ACTIONS = {
+  venues: [
+    "review", "information", "approve", "reject", "cancel",
+    "send_to_office", "venues", "settings"
+  ],
+  office: [
+    "payment", "correction", "return_to_venues", "cancel"
+  ]
+};
+
+export function can(admin, action) {
+  if (!admin || !admin.role) return false;
+  return (ROLE_ACTIONS[admin.role] || []).includes(action);
+}
+
+/** Throw unless this role may do it — the server-side half of ROLE_ACTIONS. */
+export function requireAction(admin, action) {
+  if (can(admin, action)) return;
+  const mine = ROLE_LABELS[admin && admin.role] || "Your team";
+  const theirs = ROLE_LABELS[ROLES.find((r) => (ROLE_ACTIONS[r] || []).includes(action))] || "another team";
+  throw new ForbiddenError(`${mine} can't do that — it's ${theirs}'s to do.`);
+}
+
+/** The secret behind a role, or "" when it hasn't been set. */
+function passcodeFor(env, role) {
+  const secret = role === "office" ? env.VENUE_PAYMENTS_OFFICE_PASSCODE : env.VENUE_PAYMENTS_PASSCODE;
+  return String(secret || "");
+}
+
 /**
  * The signed-in admin, or null. Checked on every /api/vp/admin/* request.
  * A session signed with the old passcode fails the fingerprint check and is
  * treated as signed out.
  */
 export async function readAdmin(request, env) {
-  if (!env.SESSION_SECRET || !env.VENUE_PAYMENTS_PASSCODE) return null;
+  if (!env.SESSION_SECRET) return null;
   const claims = await readSession(env.SESSION_SECRET, getCookie(request, VP_COOKIE));
   if (!claims || claims.scope !== VP_SCOPE || !claims.name) return null;
-  if (claims.pc !== (await passcodeFingerprint(env.VENUE_PAYMENTS_PASSCODE))) return null;
-  return { name: claims.name, expiresAt: new Date(claims.exp).toISOString() };
+
+  // Sessions minted before roles existed carry no role. They were all venues
+  // sessions, because that was the only passcode — but rather than guess at
+  // someone's permissions, they are treated as signed out and sign in again.
+  const role = ROLES.includes(claims.role) ? claims.role : null;
+  if (!role) return null;
+
+  // Against this role's passcode, not just any: rotating the office secret
+  // signs out the office and leaves the venues team working.
+  const secret = passcodeFor(env, role);
+  if (!secret || claims.pc !== (await passcodeFingerprint(secret))) return null;
+
+  return {
+    name: claims.name,
+    role,
+    roleLabel: ROLE_LABELS[role],
+    can: ROLE_ACTIONS[role],
+    expiresAt: new Date(claims.exp).toISOString()
+  };
 }
 
 export async function requireAdmin(request, env) {
@@ -78,10 +153,21 @@ export async function signIn(request, env, body) {
   if (!passcode) fields.passcode = "Enter the passcode";
   if (Object.keys(fields).length) throw new UserError("Please check the form.", fields);
 
-  if (!env.VENUE_PAYMENTS_PASSCODE) {
+  if (!env.VENUE_PAYMENTS_PASSCODE && !env.VENUE_PAYMENTS_OFFICE_PASSCODE) {
     throw new UserError("The Venue Payments admin area isn't configured yet. Set VENUE_PAYMENTS_PASSCODE.");
   }
-  if (!timingSafeEqual(passcode, env.VENUE_PAYMENTS_PASSCODE)) {
+
+  // Which team's passcode is this? Nobody picks a role on screen — the
+  // passcode decides, so there is no dropdown inviting someone to try the
+  // other team's. Every configured role is compared, and in constant time,
+  // so the time taken doesn't reveal which one matched or how far it got.
+  let role = null;
+  for (const candidate of ROLES) {
+    const secret = passcodeFor(env, candidate);
+    if (secret && timingSafeEqual(passcode, secret)) role = candidate;
+  }
+
+  if (!role) {
     await audit(env, {
       actor: { kind: "system" }, action: "admin.signin_failed",
       entityType: "session", summary: `Failed sign-in as “${name}”`, request
@@ -92,13 +178,15 @@ export async function signIn(request, env, body) {
   const token = await createSession(env.SESSION_SECRET, {
     ttlMs: VP_TTL_MS,
     scope: VP_SCOPE,
-    extra: { name, pc: await passcodeFingerprint(env.VENUE_PAYMENTS_PASSCODE) }
+    extra: { name, role, pc: await passcodeFingerprint(passcodeFor(env, role)) }
   });
   await audit(env, {
     actor: { kind: "admin", name }, action: "admin.signin",
-    entityType: "session", summary: `${name} signed in`, request
+    entityType: "session",
+    summary: `${name} signed in for the ${ROLE_LABELS[role].toLowerCase()}`,
+    request
   });
-  return { token, name };
+  return { token, name, role, roleLabel: ROLE_LABELS[role], can: ROLE_ACTIONS[role] };
 }
 
 export function signOutStatement(env, admin, request) {
@@ -133,6 +221,7 @@ export function adminCookie(token, url, maxAgeSeconds = VP_TTL_MS / 1000) {
  * one blast radius. files.js re-checks the session on top of this, so the
  * principal identifies the kind of holder rather than standing in for a login.
  */
-export async function adminPrincipal(env) {
-  return `a:${await passcodeFingerprint(env.VENUE_PAYMENTS_PASSCODE)}`;
+export async function adminPrincipal(env, admin) {
+  const role = admin && ROLES.includes(admin.role) ? admin.role : "venues";
+  return `a:${role}:${await passcodeFingerprint(passcodeFor(env, role))}`;
 }

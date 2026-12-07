@@ -29,6 +29,7 @@ export default defineWorkersConfig({
           bindings: {
             SESSION_SECRET: "test-session-secret-which-is-long-enough",
             VENUE_PAYMENTS_PASSCODE: "test-vp-passcode",
+            VENUE_PAYMENTS_OFFICE_PASSCODE: "test-vp-office-passcode",
             VENUE_PAYMENTS_FINANCE_EMAIL: "finance@example.org",
             VENUE_PAYMENTS_BASE_URL: "http://localhost:8787",
             EMAIL_FROM: '"Test" <noreply@example.org>',

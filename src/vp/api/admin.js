@@ -13,7 +13,10 @@
 import { json } from "../../util.js";
 import { match, queryOf, readJson } from "../router.js";
 import { ForbiddenError, NotFoundError, UserError } from "../errors.js";
-import { adminCookie, adminPrincipal, blocksSelfApproval, requireAdmin, signIn, signOutStatement } from "../auth.js";
+import {
+  ROLE_ACTIONS, ROLE_LABELS, adminCookie, adminPrincipal, blocksSelfApproval,
+  requireAction, requireAdmin, signIn, signOutStatement
+} from "../auth.js";
 import { defaultSettings, getSettings, prepareSettingsUpdate, settingsStatements } from "../settings.js";
 import { audit, adminActor } from "../audit.js";
 import { baseUrl } from "../links.js";
@@ -27,7 +30,8 @@ import {
 import {
   addComment, approveRequest, cancelRequest, clearDuplicateFlag, getRequestById,
   LIST_DATE_FIELDS, LIST_SORTS, listRequests, rejectRequest, requestInformation,
-  requestTimeline, requestView, startReview, timelineEvents
+  requestTimeline, requestView, returnToVenues, sendToOffice, startReview,
+  timelineEvents
 } from "../requests.js";
 import { listAllPayments, listPayments, recordCorrection, recordPayment } from "../payments.js";
 import {
@@ -52,8 +56,8 @@ import { auditCsv, csvResponse, paymentsCsv, requestsCsv } from "../reports/csv.
 const ctxOf = (env, request, settings) => ({ settings, request, base: baseUrl(env, request) });
 
 /** Sign a document link for this admin session. */
-const adminDocLinks = async (env, docs, { ttlSeconds = 900 } = {}) => {
-  const principal = await adminPrincipal(env);
+const adminDocLinks = async (env, admin, docs, { ttlSeconds = 900 } = {}) => {
+  const principal = await adminPrincipal(env, admin);
   return Promise.all(
     docs.map(async (doc) => ({
       ...doc,
@@ -78,7 +82,7 @@ async function requestDetail(env, request, row, settings, admin) {
     // Each payment with how much of it is still live after corrections, so the
     // correction form can offer only what there is left to correct.
     payments: timeline.payments.length ? await listPayments(env, row.id) : [],
-    documents: await adminDocLinks(env, documents),
+    documents: await adminDocLinks(env, admin, documents),
     // What the duplicate check found when this was submitted, so the reviewer
     // sees the same evidence that caused the flag.
     duplicateFindings: view.duplicateReasons,
@@ -101,9 +105,11 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
 
   if (pathname === "/api/vp/admin/login" && method === "POST") {
     const body = await readJson(request);
-    const { token, name } = await signIn(request, env, body);
+    const { token, name, role, roleLabel, can } = await signIn(request, env, body);
     await ensureBranches(env);
-    return json({ ok: true, name }, 200, { "Set-Cookie": adminCookie(token, url) });
+    // The passcode decided the role; the page is told which one it got so it
+    // can say so on screen. Nobody chooses a team at sign-in.
+    return json({ ok: true, name, role, roleLabel, can }, 200, { "Set-Cookie": adminCookie(token, url) });
   }
 
   if (pathname === "/api/vp/admin/logout" && method === "POST") {
@@ -120,6 +126,12 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
     return json({
       signedIn: true,
       name: admin.name,
+      role: admin.role,
+      roleLabel: admin.roleLabel,
+      // What this team may do. The admin page draws its buttons from exactly
+      // this list and the API checks the same list before acting, so a button
+      // can never offer something the server would refuse.
+      can: admin.can,
       expiresAt: admin.expiresAt,
       // The enums the review screen builds dropdowns from. Sent rather than
       // hardcoded in the page, so the options can only ever be ones the
@@ -158,6 +170,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
       sort: LIST_SORTS.includes(q.sort) ? q.sort : "submitted_desc",
       dueState: ["OVERDUE", "DUE_SOON"].includes(q.due) ? q.due : "",
       duplicatesOnly: q.flagged === "1",
+      stage: String(q.stage || ""),
       limit: Math.min(500, Math.max(1, Number(q.limit) || 50)),
       offset: Math.max(0, Number(q.offset) || 0),
       dueSoonDays: settings.dueSoonDays
@@ -199,12 +212,14 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/requests/:id/review", pathname)) && method === "POST") {
+    requireAction(admin, "review");
     const row = await needRequest(env, p.id);
     await startReview(env, row, admin, context);
     return json({ ok: true, ...(await requestDetail(env, request, await needRequest(env, p.id), settings, admin)) });
   }
 
   if ((p = match("/api/vp/admin/requests/:id/information", pathname)) && method === "POST") {
+    requireAction(admin, "information");
     const body = await readJson(request);
     const { data, fields } = validateReason(body.message, {
       min: 10,
@@ -217,6 +232,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/requests/:id/approve", pathname)) && method === "POST") {
+    requireAction(admin, "approve");
     const body = await readJson(request);
     // The reviewer types pounds; approveRequest works in pence. Parsing it
     // here, with the same parser the form uses, is what keeps "1800.00" worth
@@ -233,6 +249,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/requests/:id/reject", pathname)) && method === "POST") {
+    requireAction(admin, "reject");
     const body = await readJson(request);
     const { data, fields } = validateReason(body.reason, {
       min: 10,
@@ -245,6 +262,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/requests/:id/cancel", pathname)) && method === "POST") {
+    requireAction(admin, "cancel");
     const body = await readJson(request);
     const { data, fields } = validateReason(body.reason, {
       min: 5, message: "Give the reason for cancelling this request."
@@ -255,7 +273,33 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
     return json({ ok: true, ...(await requestDetail(env, request, await needRequest(env, p.id), settings, admin)) });
   }
 
+  // The venues team hand an approved request to the church office. No reason
+  // is required — approving it was the decision; this is only the handover —
+  // but a note is carried through to the office email if one is given.
+  if ((p = match("/api/vp/admin/requests/:id/send-to-office", pathname)) && method === "POST") {
+    requireAction(admin, "send_to_office");
+    const body = await readJson(request);
+    const row = await needRequest(env, p.id);
+    await sendToOffice(env, row, body.note, admin, context);
+    return json({ ok: true, ...(await requestDetail(env, request, await needRequest(env, p.id), settings, admin)) });
+  }
+
+  // The church office send one back. A reason IS required: the venues team
+  // have to know what to fix, and it is the first thing they are shown.
+  if ((p = match("/api/vp/admin/requests/:id/return-to-venues", pathname)) && method === "POST") {
+    requireAction(admin, "return_to_venues");
+    const body = await readJson(request);
+    const { data, fields } = validateReason(body.reason, {
+      min: 5, message: "Say why you're sending it back, so the venues team know what to fix."
+    });
+    if (Object.keys(fields).length) throw new UserError("Please give a reason.", fields);
+    const row = await needRequest(env, p.id);
+    await returnToVenues(env, row, data.reason, admin, context);
+    return json({ ok: true, ...(await requestDetail(env, request, await needRequest(env, p.id), settings, admin)) });
+  }
+
   if ((p = match("/api/vp/admin/requests/:id/duplicate", pathname)) && method === "POST") {
+    requireAction(admin, "approve");
     const body = await readJson(request);
     const { data, fields } = validateReason(body.reason, {
       min: 10,
@@ -280,6 +324,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   // ───────────────────────── money ─────────────────────────
 
   if ((p = match("/api/vp/admin/requests/:id/payments", pathname)) && method === "POST") {
+    requireAction(admin, "payment");
     const body = await readJson(request);
     const { data, fields } = validatePayment({ ...body, requestId: p.id });
     if (Object.keys(fields).length) throw new UserError("Please check the payment details.", fields);
@@ -295,6 +340,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/requests/:id/corrections", pathname)) && method === "POST") {
+    requireAction(admin, "correction");
     const body = await readJson(request);
     const { data, fields } = validateCorrection({ ...body, requestId: p.id });
     if (Object.keys(fields).length) throw new UserError("Please check the correction.", fields);
@@ -428,6 +474,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/venues/:id", pathname)) && method === "PUT") {
+    requireAction(admin, "venues");
     const body = await readJson(request);
     const { data, fields } = validateVenue(body);
     if (Object.keys(fields).length) throw new UserError("Please check the venue details.", fields);
@@ -436,6 +483,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/venues/:id/status", pathname)) && method === "POST") {
+    requireAction(admin, "venues");
     const body = await readJson(request);
     const status = String(body.status || "");
     if (status !== "ACTIVE" && status !== "ARCHIVED") {
@@ -446,6 +494,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/venues/:id/merge", pathname)) && method === "POST") {
+    requireAction(admin, "venues");
     const body = await readJson(request);
     const targetId = String(body.targetId || "");
     if (!targetId) throw new UserError("Choose the venue to keep.");
@@ -455,6 +504,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/venues/:id/aliases", pathname)) && method === "POST") {
+    requireAction(admin, "venues");
     const body = await readJson(request);
     const alias = String(body.alias || "").trim();
     if (alias.length < 2) throw new UserError("Enter the other name this venue is known by.", { alias: "Enter a name." });
@@ -462,6 +512,7 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/venues/:id/aliases/:aliasId", pathname)) && method === "DELETE") {
+    requireAction(admin, "venues");
     await removeAlias(env, p.id, p.aliasId, admin);
     return json({ ok: true });
   }
@@ -474,12 +525,14 @@ export async function adminRoutes(request, env, ctx, url, pathname, method) {
   }
 
   if ((p = match("/api/vp/admin/org/:kind", pathname)) && method === "POST") {
+    requireAction(admin, "settings");
     const body = await readJson(request);
     const unit = await createOrgUnit(env, p.kind, body.name, admin, request);
     return json({ ok: true, unit });
   }
 
   if ((p = match("/api/vp/admin/org/:kind/:id", pathname)) && method === "PUT") {
+    requireAction(admin, "settings");
     const body = await readJson(request);
     if (typeof body.isActive === "boolean") {
       return json({ ok: true, unit: await setOrgUnitActive(env, p.kind, p.id, body.isActive, admin, request) });

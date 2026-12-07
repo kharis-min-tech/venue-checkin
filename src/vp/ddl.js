@@ -2,11 +2,15 @@
  * Venue Payments — database definition (Cloudflare D1 / SQLite).
  *
  * This file is the SINGLE SOURCE for the `vp_` tables. `npm run vp:ddl`
- * regenerates both
- *   - migrations/003_venue_payments.sql  (run once per existing database), and
- *   - the "Venue Payments" block in schema.sql
- * from it, and the tests create their database straight from VP_DDL, so the
- * three can never drift apart.
+ * regenerates the "Venue Payments" block in schema.sql from it, and the
+ * tests create their database straight from VP_DDL, so a brand-new database
+ * and the tests can never drift apart.
+ *
+ * Migrations are NOT generated. A change here needs a new numbered migration
+ * written by hand: the earlier ones have already run against the live
+ * database, so rewriting one makes it a record of something that never
+ * happened — and a fresh database would then be handed the same column
+ * twice, once by 003 and once by the ALTER TABLE that followed it.
  *
  * Conventions (matching the rest of this repo)
  *   money      INTEGER pence, like requisitions.total_cost_pence
@@ -189,6 +193,24 @@ export const VP_DDL = [
   review_started_at      TEXT,
   approved_at            TEXT,
   approved_by            TEXT,                     -- admin name
+
+  -- The handover from the venues team to the church office.
+  --
+  -- This is a stage on top of APPROVED rather than a status of its own:
+  -- SQLite cannot alter the CHECK constraint above without rebuilding the
+  -- whole table, and a stage needs no rebuild. "With the office" means
+  -- status = 'APPROVED' AND sent_to_office_at IS NOT NULL, and the
+  -- vp_payments_require_handover trigger below makes that a rule the database
+  -- enforces, not just a convention the service layer follows.
+  --
+  -- Sending back clears sent_to_office_at and keeps returned_*, so the row
+  -- says both where it is now and that it has been round once before.
+  sent_to_office_at      TEXT,
+  sent_to_office_by      TEXT,                     -- admin name, venues team
+  returned_at            TEXT,
+  returned_by            TEXT,                     -- admin name, church office
+  returned_reason        TEXT,
+
   rejected_at            TEXT,
   rejection_reason       TEXT,
   cancelled_at           TEXT,
@@ -243,6 +265,11 @@ export const VP_DDL = [
 )`,
 
 `CREATE INDEX IF NOT EXISTS idx_vp_requests_status_due ON vp_requests (status, due_date)`,
+// The church office queue: approved, handed over, not yet fully paid.
+// Partial, so it indexes the handful of requests actually waiting for money
+// rather than the whole table.
+`CREATE INDEX IF NOT EXISTS vp_requests_with_office ON vp_requests (sent_to_office_at)
+ WHERE sent_to_office_at IS NOT NULL AND status IN ('APPROVED', 'PARTIALLY_PAID')`,
 `CREATE INDEX IF NOT EXISTS idx_vp_requests_branch     ON vp_requests (branch_id, status)`,
 `CREATE INDEX IF NOT EXISTS idx_vp_requests_venue      ON vp_requests (venue_id)`,
 `CREATE INDEX IF NOT EXISTS idx_vp_requests_invoice    ON vp_requests (invoice_id)`,
@@ -468,6 +495,22 @@ BEGIN SELECT RAISE(ABORT, 'vp_audit_log is append-only: UPDATE is not allowed');
 
 `CREATE TRIGGER IF NOT EXISTS vp_audit_log_no_delete BEFORE DELETE ON vp_audit_log
 BEGIN SELECT RAISE(ABORT, 'vp_audit_log is append-only: DELETE is not allowed'); END`,
+
+// Money only moves after the venues team has handed the request to the
+// office. This is the database half of the two-team split: the API checks the
+// signed-in role, and this checks that the handover actually happened, so a
+// payment can't be recorded against something the venues team is still
+// holding — however it is written, console included.
+//
+// Only kind = 'PAYMENT' is gated. A REVERSAL or ADJUSTMENT corrects money that
+// has already gone out, and must stay possible even after a request has been
+// sent back to the venues team and sent_to_office_at cleared.
+`CREATE TRIGGER IF NOT EXISTS vp_payments_require_handover BEFORE INSERT ON vp_payments
+WHEN NEW.kind = 'PAYMENT' AND NOT EXISTS (
+  SELECT 1 FROM vp_requests
+   WHERE id = NEW.request_id AND sent_to_office_at IS NOT NULL
+)
+BEGIN SELECT RAISE(ABORT, 'This request has not been sent to the church office for payment yet'); END`,
 
 `CREATE TRIGGER IF NOT EXISTS vp_payments_no_update BEFORE UPDATE ON vp_payments
 BEGIN SELECT RAISE(ABORT, 'vp_payments is append-only: record a reversal or adjustment instead'); END`,

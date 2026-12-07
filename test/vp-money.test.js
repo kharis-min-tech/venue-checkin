@@ -12,7 +12,7 @@ import { env } from "cloudflare:test";
 import {
   resetDatabase, seedOrg, seedDraft, submissionData, ctx, admin, countOf, ledgerTotal
 } from "./helpers.js";
-import { submitRequest, approveRequest, getRequestById, cancelRequest } from "../src/vp/requests.js";
+import { submitRequest, approveRequest, getRequestById, cancelRequest, sendToOffice } from "../src/vp/requests.js";
 import { recordPayment, recordCorrection } from "../src/vp/payments.js";
 import { uuid } from "../src/vp/db.js";
 
@@ -23,13 +23,24 @@ beforeEach(async () => {
   org = await seedOrg();
 });
 
-/** Submit, then approve — the starting point for the payment tests. */
-async function approvedRequest({ requested = 40000, approved = 40000, total = 100000 } = {}) {
+/**
+ * Submit, approve, then hand to the church office — the starting point for
+ * the payment tests.
+ *
+ * The handover is not decoration here: vp_payments_require_handover refuses a
+ * payment against a request the venues team is still holding, so without this
+ * step every payment below would be rejected by the database.
+ */
+async function approvedRequest({ requested = 40000, approved = 40000, total = 100000, handOver = true } = {}) {
   const draft = await seedDraft();
   const data = submissionData(org, draft, { amountRequestedPence: requested, invoiceTotalPence: total });
   await submitRequest(env, data, ctx({ ownerKey: draft.ownerKey, accessToken: draft.accessToken }));
   let row = await getRequestById(env, draft.id);
   await approveRequest(env, row, { approvedPence: approved }, admin(), ctx());
+  if (handOver) {
+    row = await getRequestById(env, draft.id);
+    await sendToOffice(env, row, "", admin(), ctx());
+  }
   row = await getRequestById(env, draft.id);
   return { row, draft };
 }

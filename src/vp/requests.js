@@ -42,8 +42,8 @@ import { dateInZone, dueIndicator, isDateString, today } from "./dates.js";
 import { formatMoney } from "./money.js";
 import { likePattern, normalizeInvoiceNumber } from "./normalize.js";
 import {
-  APPROVED_STATUSES, REQUESTOR_CANCELLABLE, REQUESTOR_EDITABLE,
-  assertTransition
+  APPROVED_STATUSES, REQUESTOR_CANCELLABLE, REQUESTOR_EDITABLE, STAGE_LABELS,
+  TransitionError, assertTransition, canReturnToVenues, canSendToOffice, stageOf
 } from "./workflow.js";
 import {
   DOCUMENT_KIND_LABELS, FREQUENCY_LABELS, PAYMENT_METHOD_LABELS,
@@ -51,6 +51,7 @@ import {
 } from "./labels.js";
 import { DuplicateWarning, NotFoundError, UserError } from "./errors.js";
 import { blocksSelfApproval } from "./auth.js";
+import { officeEmail, venuesEmail } from "./settings.js";
 
 const SELECT_REQUEST = `
   SELECT r.*,
@@ -76,6 +77,16 @@ export function requestView(row, { dueSoonDays = 7, on = today() } = {}) {
     reference: row.reference,
     status: row.status,
     statusLabel: REQUEST_STATUS_LABELS[row.status] || row.status,
+    // Which team is holding it. Derived, never stored twice — see stageOf.
+    stage: stageOf(row),
+    stageLabel: STAGE_LABELS[stageOf(row)],
+    sentToOfficeAt: row.sent_to_office_at || null,
+    sentToOfficeBy: row.sent_to_office_by || "",
+    returnedAt: row.returned_at || null,
+    returnedBy: row.returned_by || "",
+    returnedReason: row.returned_reason || "",
+    canSendToOffice: canSendToOffice(row),
+    canReturnToVenues: canReturnToVenues(row),
     statusTone: STATUS_TONE[row.status] || "draft",
     requestor: {
       firstName: row.first_name,
@@ -870,6 +881,132 @@ export async function rejectRequest(env, row, reason, admin, ctx) {
  * Cancel. An approved request also gives back whatever is left of its
  * commitment, so the outstanding figure on the dashboard stays true.
  */
+/**
+ * The venues team hand an approved request to the church office to pay.
+ *
+ * Nothing about the status changes — it stays APPROVED. What changes is who is
+ * holding it, and that is the whole point of the step: until this runs, the
+ * office cannot record a payment, and the database says so as well as the API
+ * (vp_payments_require_handover in src/vp/ddl.js).
+ *
+ * Handing over twice is refused by the guard rather than quietly queueing the
+ * office a second email about the same request.
+ */
+export async function sendToOffice(env, row, note, admin, ctx) {
+  const { settings, request, base } = ctx;
+  if (!canSendToOffice(row)) {
+    throw new TransitionError(
+      row.sent_to_office_at
+        ? "This has already gone to the church office."
+        : `This request is ${String(row.status).replace(/_/g, " ").toLowerCase()}, so it can't be sent to the church office.`
+    );
+  }
+
+  const text = clean(note, 2000);
+  const version = Number(row.version);
+  const opId = uuid();
+  const at = nowISO();
+  const guardRef = { requestId: row.id, opId };
+
+  await runBatch(env, [
+    guarded(
+      env.DB.prepare(
+        `UPDATE vp_requests
+            SET last_op_id = ?, sent_to_office_at = ?, sent_to_office_by = ?,
+                version = version + 1, updated_at = ?
+          WHERE id = ? AND version = ? AND status = 'APPROVED' AND sent_to_office_at IS NULL`
+      ).bind(opId, at, admin.name, at, row.id, version),
+      "Someone else has already sent this to the church office."
+    ),
+    commentStatement(env, {
+      requestId: row.id, opId, authorKind: "admin", authorName: admin.name,
+      kind: "SYSTEM", visibility: "REQUESTOR",
+      body: text
+        ? `Approved and sent to the church office for payment. ${text}`
+        : "Approved and sent to the church office for payment."
+    }),
+    auditStatement(env, {
+      actor: { kind: "admin", name: admin.name, request }, action: "request.sent_to_office",
+      entityType: "payment_request", entityId: row.id, reference: row.reference,
+      summary: `${admin.name} sent ${row.reference} to the church office for payment`,
+      onlyIf: guardRef
+    }),
+    // The office are told there is money to pay.
+    queueStatement(env, {
+      template: "office_ready_for_payment", eventKey: `to-office:${row.id}`, requestId: row.id,
+      to: officeEmail(env, settings), toName: "Church office", onlyIf: guardRef,
+      payload: { ...emailPayload(row, base), sentBy: admin.name, note: text }
+    }),
+    // And so is the requestor: "approved" on its own doesn't tell them who has
+    // it now or who to chase.
+    queueStatement(env, {
+      template: "requestor_sent_to_office", eventKey: `requestor-to-office:${row.id}`, requestId: row.id,
+      to: row.email, toName: `${row.first_name} ${row.last_name}`.trim(), onlyIf: guardRef,
+      payload: { ...emailPayload(row, base), sentBy: admin.name }
+    })
+  ]);
+  return requestView(await getRequestById(env, row.id), { dueSoonDays: settings.dueSoonDays });
+}
+
+/**
+ * The church office send one back to the venues team, with a reason.
+ *
+ * Only possible while nothing has been paid: once money is out, the request is
+ * corrected or cancelled instead, never handed back with a payment already
+ * against it. The reason is required — "sent back" with no explanation makes
+ * the venues team guess.
+ */
+export async function returnToVenues(env, row, reason, admin, ctx) {
+  const { settings, request, base } = ctx;
+  if (!canReturnToVenues(row)) {
+    throw new TransitionError(
+      row.status === "PARTIALLY_PAID"
+        ? "Part of this has already been paid, so it can't go back to the venues team. Reverse the payment or cancel it instead."
+        : "The church office isn't holding this, so there's nothing to send back."
+    );
+  }
+
+  const text = clean(reason, 2000);
+  if (text.length < 3) {
+    throw new UserError("Please say why you're sending it back.", { reason: "Please give a reason" });
+  }
+
+  const version = Number(row.version);
+  const opId = uuid();
+  const at = nowISO();
+  const guardRef = { requestId: row.id, opId };
+
+  await runBatch(env, [
+    guarded(
+      env.DB.prepare(
+        `UPDATE vp_requests
+            SET last_op_id = ?, sent_to_office_at = NULL, sent_to_office_by = NULL,
+                returned_at = ?, returned_by = ?, returned_reason = ?,
+                version = version + 1, updated_at = ?
+          WHERE id = ? AND version = ? AND status = 'APPROVED' AND sent_to_office_at IS NOT NULL`
+      ).bind(opId, at, admin.name, text, at, row.id, version),
+      "Someone else has already dealt with this."
+    ),
+    commentStatement(env, {
+      requestId: row.id, opId, authorKind: "admin", authorName: admin.name,
+      kind: "SYSTEM", visibility: "REQUESTOR",
+      body: `Sent back to the venues team by the church office. ${text}`
+    }),
+    auditStatement(env, {
+      actor: { kind: "admin", name: admin.name, request }, action: "request.returned_to_venues",
+      entityType: "payment_request", entityId: row.id, reference: row.reference,
+      summary: `${admin.name} sent ${row.reference} back to the venues team`,
+      onlyIf: guardRef
+    }),
+    queueStatement(env, {
+      template: "venues_returned", eventKey: `returned:${row.id}:${at}`, requestId: row.id,
+      to: venuesEmail(env, settings), toName: "Venues team", onlyIf: guardRef,
+      payload: { ...emailPayload(row, base), returnedBy: admin.name, reason: text }
+    })
+  ]);
+  return requestView(await getRequestById(env, row.id), { dueSoonDays: settings.dueSoonDays });
+}
+
 export async function cancelRequest(env, row, reason, ctx) {
   const { settings, request, base, byRequestor = false } = ctx;
   const admin = ctx.admin || null;
@@ -1052,7 +1189,7 @@ export const LIST_SORTS = Object.keys(SORTS);
 export async function listRequests(env, filters = {}) {
   const {
     status = [], branchId = "", venueId = "", query = "", dateField = "submitted",
-    from = "", to = "", dueState = "", duplicatesOnly = false,
+    from = "", to = "", dueState = "", duplicatesOnly = false, stage = "",
     limit = 100, offset = 0, sort = "submitted_desc", dueSoonDays = 7
   } = filters;
 
@@ -1073,6 +1210,20 @@ export async function listRequests(env, filters = {}) {
     binds.push(venueId);
   }
   if (duplicatesOnly) where.push("r.duplicate_state = 'FLAGGED'");
+
+  // Which team is holding it.
+  //
+  // OFFICE is the church office's own queue: approved, handed over, not yet
+  // fully paid. AWAITING_HANDOVER is the list that would otherwise grow
+  // quietly with nobody owning it — approved by the venues team and never
+  // passed on, so the requestor is waiting and no one is acting.
+  if (stage === "OFFICE") {
+    where.push("r.sent_to_office_at IS NOT NULL AND r.status IN ('APPROVED', 'PARTIALLY_PAID')");
+  } else if (stage === "VENUES") {
+    where.push("r.sent_to_office_at IS NULL AND r.status IN ('SUBMITTED', 'UNDER_REVIEW', 'INFORMATION_REQUIRED', 'APPROVED')");
+  } else if (stage === "AWAITING_HANDOVER") {
+    where.push("r.status = 'APPROVED' AND r.sent_to_office_at IS NULL");
+  }
 
   const dateColumn = DATE_COLUMNS[dateField] || DATE_COLUMNS.submitted;
   if (from) {

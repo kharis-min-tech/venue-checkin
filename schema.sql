@@ -235,6 +235,24 @@ CREATE TABLE IF NOT EXISTS vp_requests (
   review_started_at      TEXT,
   approved_at            TEXT,
   approved_by            TEXT,                     -- admin name
+
+  -- The handover from the venues team to the church office.
+  --
+  -- This is a stage on top of APPROVED rather than a status of its own:
+  -- SQLite cannot alter the CHECK constraint above without rebuilding the
+  -- whole table, and a stage needs no rebuild. "With the office" means
+  -- status = 'APPROVED' AND sent_to_office_at IS NOT NULL, and the
+  -- vp_payments_require_handover trigger below makes that a rule the database
+  -- enforces, not just a convention the service layer follows.
+  --
+  -- Sending back clears sent_to_office_at and keeps returned_*, so the row
+  -- says both where it is now and that it has been round once before.
+  sent_to_office_at      TEXT,
+  sent_to_office_by      TEXT,                     -- admin name, venues team
+  returned_at            TEXT,
+  returned_by            TEXT,                     -- admin name, church office
+  returned_reason        TEXT,
+
   rejected_at            TEXT,
   rejection_reason       TEXT,
   cancelled_at           TEXT,
@@ -289,6 +307,9 @@ CREATE TABLE IF NOT EXISTS vp_requests (
 );
 
 CREATE INDEX IF NOT EXISTS idx_vp_requests_status_due ON vp_requests (status, due_date);
+
+CREATE INDEX IF NOT EXISTS vp_requests_with_office ON vp_requests (sent_to_office_at)
+ WHERE sent_to_office_at IS NOT NULL AND status IN ('APPROVED', 'PARTIALLY_PAID');
 
 CREATE INDEX IF NOT EXISTS idx_vp_requests_branch     ON vp_requests (branch_id, status);
 
@@ -494,6 +515,13 @@ BEGIN SELECT RAISE(ABORT, 'vp_audit_log is append-only: UPDATE is not allowed');
 CREATE TRIGGER IF NOT EXISTS vp_audit_log_no_delete BEFORE DELETE ON vp_audit_log
 BEGIN SELECT RAISE(ABORT, 'vp_audit_log is append-only: DELETE is not allowed'); END;
 
+CREATE TRIGGER IF NOT EXISTS vp_payments_require_handover BEFORE INSERT ON vp_payments
+WHEN NEW.kind = 'PAYMENT' AND NOT EXISTS (
+  SELECT 1 FROM vp_requests
+   WHERE id = NEW.request_id AND sent_to_office_at IS NOT NULL
+)
+BEGIN SELECT RAISE(ABORT, 'This request has not been sent to the church office for payment yet'); END;
+
 CREATE TRIGGER IF NOT EXISTS vp_payments_no_update BEFORE UPDATE ON vp_payments
 BEGIN SELECT RAISE(ABORT, 'vp_payments is append-only: record a reversal or adjustment instead'); END;
 
@@ -542,3 +570,4 @@ WHEN NEW.status <> OLD.status AND NOT (
 BEGIN SELECT RAISE(ABORT, 'Invalid status change'); END;
 
 -- <<< VENUE PAYMENTS
+

@@ -17,8 +17,18 @@
   "vars": {
     // Where new requisitions are emailed. Change it here and redeploy.
     "REQUISITION_NOTIFY_EMAIL": "Office@kharis.org",
-    // Where new venue payment requests and the daily due/overdue summary go.
-    "VENUE_PAYMENTS_FINANCE_EMAIL": "Finance@kharis.org",
+    // Venue payments is handled by two teams. The venues team check the
+    // booking is real and approve the amount; the church office pay it.
+    // Both addresses can be changed in the admin Settings tab without a
+    // deploy — these are only the starting values.
+    //
+    // Where new requests and the daily due/overdue summary go.
+    "VENUE_PAYMENTS_VENUES_EMAIL": "venuebooking@kharis.org",
+    // Where a request goes once the venues team send it on to be paid.
+    "VENUE_PAYMENTS_OFFICE_EMAIL": "Office@kharis.org",
+    // Read as a fallback for the venues address, so a deployment that still
+    // only has this variable keeps working.
+    "VENUE_PAYMENTS_FINANCE_EMAIL": "venuebooking@kharis.org",
     // Used only for links in emails sent by the cron (the daily reminder),
     // which have no incoming request to take an origin from.
     "VENUE_PAYMENTS_BASE_URL": "https://visit-spurgeons-centre.kharis.org",

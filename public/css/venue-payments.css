@@ -425,3 +425,32 @@ input:not([type]):focus {
   text-transform: uppercase; letter-spacing: .06em;
   color: var(--primary-700);
 }
+
+/* Which team is signed in, beside the name. The two teams see different
+   buttons, so this has to be readable at a glance rather than inferred from
+   which buttons happen to be missing. */
+.vp-role {
+  display: inline-block; margin-left: 8px;
+  padding: 2px 9px; border-radius: 999px;
+  background: var(--primary-tint-2); color: var(--primary-700);
+  font-size: .72rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .04em;
+  /* At 390px "Church office" broke across two lines inside the pill, giving
+     a badge twice the height of the name beside it. Keep it whole and let it
+     drop to its own line instead. */
+  white-space: nowrap;
+}
+.vp-role:empty { display: none; }
+
+/* Which team is holding a request, beside its status. Deliberately quieter
+   than the status badge: the status is what the request IS, the stage is only
+   where it happens to be sitting. */
+.vp-stage {
+  display: inline-block; vertical-align: middle;
+  padding: 2px 9px; border-radius: 999px;
+  background: var(--surface-2, #f4f4f6); color: var(--ink-soft);
+  border: 1px solid var(--line);
+  font-size: .72rem; font-weight: 600; white-space: nowrap;
+}
+.vp-stage--office { background: var(--primary-tint-2); color: var(--primary-700); border-color: transparent; }
+.vp-stage--wait   { background: #fff6e6; color: #8a5a00; border-color: transparent; }
