@@ -285,8 +285,15 @@ flagged automatically; *Merge* keeps the history — every request and ledger li
 follows to the venue you keep, and the old name stays as an alias so it matches
 next time.
 
-**Departments:** admin → *Settings*. Branches come from `BRANCHES` in
-`src/config.js`, shared with the rest of the app.
+**Branches** come from `BRANCHES` in `src/config.js`, shared with the rest of the
+app.
+
+**Departments** are no longer asked for on the request form. The table, the
+column and every department already recorded are untouched — older requests
+still show theirs, and the admin → *Settings* list still manages them — but new
+requests simply leave it empty. To bring the field back, restore the
+`departmentId` block in `public/venue-payments/index.html` and its two lines in
+`public/js/vp-form.js`; the server has always treated it as optional.
 
 **Export:** every table and every chart has a CSV button, and the figures on the
 dashboard are all clickable — each one opens the rows behind it.

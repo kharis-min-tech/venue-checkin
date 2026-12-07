@@ -516,7 +516,7 @@ export async function submitRequest(env, data, ctx) {
     settings.financeTeamEmail && settings.notifyFinanceOnSubmit
       ? queueStatement(env, {
           template: "finance_new_request", eventKey: `finance-new:${data.id}`, requestId: data.id,
-          to: settings.financeTeamEmail, toName: "Finance team", onlyIf: guardRef,
+          to: settings.financeTeamEmail, toName: "Venues team", onlyIf: guardRef,
           payload: {
             reference, requestorName, requestorEmail: data.email,
             branchName: branch.name, departmentName: department ? department.name : "",
@@ -530,7 +530,7 @@ export async function submitRequest(env, data, ctx) {
     settings.financeTeamEmail && dup.hasBlocking
       ? queueStatement(env, {
           template: "finance_duplicate_flagged", eventKey: `finance-dup:${data.id}`, requestId: data.id,
-          to: settings.financeTeamEmail, toName: "Finance team", onlyIf: guardRef,
+          to: settings.financeTeamEmail, toName: "Venues team", onlyIf: guardRef,
           payload: { reference, requestorName, findings: dup.blocking, adminUrl: adminUrl(base, reference) }
         })
       : null
@@ -552,7 +552,7 @@ export async function requestorUpdate(env, row, data, ctx) {
   const { settings, request } = ctx;
   if (!REQUESTOR_EDITABLE.includes(row.status)) {
     throw new UserError(
-      `This request is ${REQUEST_STATUS_LABELS[row.status].toLowerCase()}, so it can't be changed now. Reply below and the finance team will help.`
+      `This request is ${REQUEST_STATUS_LABELS[row.status].toLowerCase()}, so it can't be changed now. Reply below and the venues team will help.`
     );
   }
 
@@ -579,7 +579,7 @@ export async function requestorUpdate(env, row, data, ctx) {
         opId, next.phone, next.eventName, next.additionalInfo,
         next.paymentInstructions, next.additionalComments, at, row.id, version
       ),
-      "This request has just been updated by the finance team. Please reload and try again."
+      "This request has just been updated. Please reload and try again."
     ),
     auditStatement(env, {
       actor: { kind: "requestor", email: row.email, request },
@@ -614,7 +614,7 @@ export async function respondToInformation(env, row, body, ctx) {
             SET last_op_id = ?, status = 'UNDER_REVIEW', version = version + 1, updated_at = ?
           WHERE id = ? AND version = ? AND status = 'INFORMATION_REQUIRED'`
       ).bind(opId, at, row.id, version),
-      "This request has just been updated by the finance team. Please reload to see where it is."
+      "This request has just been updated. Please reload to see where it is."
     ),
     commentStatement(env, {
       requestId: row.id, opId, authorKind: "requestor", authorName: requestorName,
@@ -633,7 +633,7 @@ export async function respondToInformation(env, row, body, ctx) {
     settings.financeTeamEmail
       ? queueStatement(env, {
           template: "finance_new_request", eventKey: `info-answered:${row.id}:${at}`, requestId: row.id,
-          to: settings.financeTeamEmail, toName: "Finance team", onlyIf: guardRef,
+          to: settings.financeTeamEmail, toName: "Venues team", onlyIf: guardRef,
           payload: { ...emailPayload(row, base), status: "UNDER_REVIEW", duplicateCount: 0, requestorName }
         })
       : null
@@ -645,7 +645,7 @@ export async function respondToInformation(env, row, body, ctx) {
 export async function requestorCancel(env, row, reason, ctx) {
   if (!REQUESTOR_CANCELLABLE.includes(row.status)) {
     throw new UserError(
-      `This request is ${REQUEST_STATUS_LABELS[row.status].toLowerCase()}, so it can no longer be withdrawn. Please contact the finance team.`
+      `This request is ${REQUEST_STATUS_LABELS[row.status].toLowerCase()}, so it can no longer be withdrawn. Please contact the venues team.`
     );
   }
   return cancelRequest(env, row, reason, {
@@ -1070,12 +1070,12 @@ export async function cancelRequest(env, row, reason, ctx) {
         by: byRequestor ? null : actorName
       }
     }),
-    // A requestor withdrawing their own request is worth telling finance about;
-    // finance cancelling it themselves is not.
+    // A requestor withdrawing their own request is worth telling the venues
+    // team about; the venues team cancelling it themselves is not.
     byRequestor && settings.financeTeamEmail
       ? queueStatement(env, {
           template: "finance_new_request", eventKey: `finance-cancelled:${row.id}`, requestId: row.id,
-          to: settings.financeTeamEmail, toName: "Finance team", onlyIf: guardRef,
+          to: settings.financeTeamEmail, toName: "Venues team", onlyIf: guardRef,
           payload: { ...emailPayload(row, base), status: "CANCELLED", requestorName: actorName, duplicateCount: 0 }
         })
       : null

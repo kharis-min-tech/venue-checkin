@@ -7,7 +7,7 @@
  * The page is marked noindex and no-referrer in its head for the same reason.
  *
  * It shows the requestor their own view of the request: the statuses and
- * reasons that concern them, the documents they or the finance team attached,
+ * reasons that concern them, the documents they or either team attached,
  * and nothing marked internal.
  */
 (function () {
@@ -66,7 +66,7 @@
       const ask = [...state.timeline].reverse().find((e) => e.kind === "INFO_REQUEST");
       $("respond-ask").textContent = ask
         ? ask.body
-        : "The finance team has asked for more information. Please reply below.";
+        : "The venues team has asked for more information. Please reply below.";
     }
     $("cancel-card").classList.toggle("hide", !state.can.cancel);
 
@@ -169,7 +169,7 @@
       ["Branch", r.branchName],
       ["Department", r.departmentName],
       ["Sent", r.submittedAt ? dateTime(r.submittedAt) : "Not sent yet"],
-      ["Approved", r.approvedAt ? `${dateTime(r.approvedAt)} by ${r.approvedBy || "the finance team"}` : ""]
+      ["Approved", r.approvedAt ? `${dateTime(r.approvedAt)} by ${r.approvedBy || "the venues team"}` : ""]
     ].filter(([, v]) => v);
 
     $("detail").innerHTML = rows.map(([k, v]) =>
@@ -295,7 +295,7 @@
       $("respond-message").value = "";
       renderReplyDocs();
       render();
-      toast("Thank you — the finance team has your reply.");
+      toast("Thank you — the venues team has your reply.");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       if (err.fields) showErrors(form, err.fields);

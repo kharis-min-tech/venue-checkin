@@ -81,9 +81,23 @@
     // different buttons, so it has to be obvious which one you are.
     const badge = $("who-role");
     if (badge) badge.textContent = me.roleLabel || "";
+
+    // Venues and Settings are the venues team's to change; the office has no
+    // write on either, so the server refuses the save. Showing the tab anyway
+    // meant the office could fill the settings form in and get "Something
+    // went wrong" for their trouble — a control that can only ever produce an
+    // error. Both teams still see the dashboard, the queue, the ledger and
+    // the audit log.
+    const WRITE_TAB = { venues: "venues", settings: "settings" };
+    for (const [tabName, action] of Object.entries(WRITE_TAB)) {
+      if (allowed(action)) continue;
+      const button = document.querySelector(`#tabs [data-tab="${tabName}"]`);
+      if (button) button.remove();
+    }
+
+    const open = [...document.querySelectorAll("#tabs [data-tab]")].map((b) => b.dataset.tab);
     const initial = query().tab;
-    tab = ["dashboard", "queue", "payments", "venues", "settings", "audit"].includes(initial)
-      ? initial : "dashboard";
+    tab = open.includes(initial) ? initial : "dashboard";
     switchTo(tab, { fromUrl: true });
   }
 
@@ -1863,30 +1877,10 @@
 
   // ───────────────────────────── settings ─────────────────────────────
 
-  const SETTING_HELP = {
-    financeTeamEmail: "Where new requests and the daily reminder are sent.",
-    maxUploadMb: "The biggest file the form will take.",
-    financialYearStartMonth: "1 for January, 4 for April. Changes every report on the dashboard.",
-    dueSoonDays: "How many days ahead counts as \"due soon\".",
-    allowSelfApproval: "Off means nobody can approve a request submitted under their own name.",
-    notifyFinanceOnSubmit: "Email the finance team the moment a request comes in.",
-    reminderHour: "The hour (London time) the daily due-soon email goes out.",
-    duplicateWindowDays: "How far back the duplicate check looks.",
-    venueSimilarityThreshold: "How alike two venue names must be to be flagged. 0.45 is a good default."
-  };
-
-  const SETTING_LABELS = {
-    financeTeamEmail: "Finance team email",
-    maxUploadMb: "Largest upload (MB)",
-    financialYearStartMonth: "Financial year starts in month",
-    dueSoonDays: "\"Due soon\" means within (days)",
-    allowSelfApproval: "Allow approving your own request",
-    notifyFinanceOnSubmit: "Email finance on every submission",
-    reminderHour: "Daily reminder hour",
-    duplicateWindowDays: "Duplicate check window (days)",
-    venueSimilarityThreshold: "Venue similarity threshold"
-  };
-
+  // The labels, help text and order all come from the server, which reads them
+  // straight off SETTING_DEFS. The page used to keep its own copy, so a
+  // setting added on the server stayed invisible here until someone
+  // remembered to add it in both places — and officeEmail proved nobody does.
   async function renderSettings() {
     const panel = $("panel-settings");
     spinner(panel, "Loading settings…");
@@ -1901,29 +1895,34 @@
     loaded.settings = true;
 
     const s = data.settings;
+    // An older Worker won't send fields; fall back to whatever the settings
+    // object itself has rather than rendering an empty form.
+    const fields = Array.isArray(data.fields) && data.fields.length
+      ? data.fields
+      : Object.keys(s).map((key) => ({ key, label: key, help: "" }));
     panel.innerHTML = `
       <section class="card">
         <h2>Settings</h2>
         <p class="hint">These apply to everyone. Changes are recorded in the audit log with your name.</p>
         <form id="settings-form" novalidate>
-          ${Object.keys(SETTING_LABELS).map((key) => {
-            const value = s[key];
+          ${fields.map((f) => {
+            const value = s[f.key];
             const isBool = typeof value === "boolean";
             if (isBool) {
               return `
-                <label class="switch-row" for="s-${escAttr(key)}">
-                  <input type="checkbox" id="s-${escAttr(key)}" ${value ? "checked" : ""} />
-                  <span>${esc(SETTING_LABELS[key])}<br>
-                    <span class="muted" style="font-weight:400;font-size:.84rem;">${esc(SETTING_HELP[key])}</span>
+                <label class="switch-row" for="s-${escAttr(f.key)}">
+                  <input type="checkbox" id="s-${escAttr(f.key)}" ${value ? "checked" : ""} />
+                  <span>${esc(f.label)}<br>
+                    <span class="muted" style="font-weight:400;font-size:.84rem;">${esc(f.help || "")}</span>
                   </span>
                 </label>`;
             }
             return `
-              <div class="field" data-field="${escAttr(key)}">
-                <label for="s-${escAttr(key)}">${esc(SETTING_LABELS[key])}</label>
-                <input id="s-${escAttr(key)}" value="${escAttr(value)}"
+              <div class="field" data-field="${escAttr(f.key)}">
+                <label for="s-${escAttr(f.key)}">${esc(f.label)}</label>
+                <input id="s-${escAttr(f.key)}" value="${escAttr(value == null ? "" : value)}"
                        ${typeof value === "number" ? 'inputmode="decimal"' : ""} />
-                <div class="hint" style="margin:5px 0 0;">${esc(SETTING_HELP[key])}</div>
+                <div class="hint" style="margin:5px 0 0;">${esc(f.help || "")}</div>
                 <div class="field-error"></div>
               </div>`;
           }).join("")}
@@ -1948,10 +1947,10 @@
       alertBox($("settings-alert"), "");
       busy($("settings-btn"), true, "Saving…");
       const body = {};
-      Object.keys(SETTING_LABELS).forEach((key) => {
-        const input = $(`s-${key}`);
+      fields.forEach((f) => {
+        const input = $(`s-${f.key}`);
         if (!input) return;
-        body[key] = input.type === "checkbox" ? input.checked : input.value.trim();
+        body[f.key] = input.type === "checkbox" ? input.checked : input.value.trim();
       });
       try {
         const result = await api("/api/vp/admin/settings", { method: "PUT", body });

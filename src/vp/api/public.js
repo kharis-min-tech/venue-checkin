@@ -332,7 +332,7 @@ export async function publicRoutes(request, env, ctx, url, pathname, method) {
     const settings = await getSettings(env);
     const row = await byToken(env, p.token);
     if (!REQUESTOR_EDITABLE.includes(row.status) && row.status !== "INFORMATION_REQUIRED") {
-      throw new ForbiddenError("This request can no longer be changed. Please reply to the finance team by email.");
+      throw new ForbiddenError("This request can no longer be changed. Please reply to the venues team by email.");
     }
 
     let form;

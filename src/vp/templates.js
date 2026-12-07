@@ -98,7 +98,7 @@ export const TEMPLATES = {
     subject: (p) => `We've received your payment request ${p.reference}`,
     html: (p) => layout({
       heading: `Thank you, ${esc(p.firstName)} — we've got it`,
-      lead: `Your venue payment request has been received and is with the finance team. Its reference is <strong>${esc(p.reference)}</strong>.`,
+      lead: `Your venue payment request has been received and is with the venues team, who check it against the booking. Its reference is <strong>${esc(p.reference)}</strong>.`,
       body: htmlSummary(p),
       cta: button(p.trackUrl, "Follow your request"),
       footer: `Use the button above to check progress, add information or upload a document at any time. <strong>Keep that link private</strong> — anyone with it can see this request.`
@@ -110,23 +110,23 @@ export const TEMPLATES = {
     subject: (p) => `${p.reference} is now being reviewed`,
     html: (p) => layout({
       heading: "Your request is being reviewed",
-      lead: `The finance team has started reviewing <strong>${esc(p.reference)}</strong>. We'll email you again when there's a decision.`,
+      lead: `The venues team has started reviewing <strong>${esc(p.reference)}</strong>. We'll email you again when there's a decision.`,
       body: htmlSummary(p),
       cta: button(p.trackUrl, "Follow your request")
     }),
-    text: (p) => `The finance team has started reviewing ${p.reference}.\n\n${textSummary(p)}\n\n${trackFooter(p)}\n`
+    text: (p) => `The venues team has started reviewing ${p.reference}.\n\n${textSummary(p)}\n\n${trackFooter(p)}\n`
   },
 
   requestor_info_required: {
     subject: (p) => `More information needed for ${p.reference}`,
     html: (p) => layout({
       heading: "We need a little more information",
-      lead: `Before we can approve <strong>${esc(p.reference)}</strong>, the finance team has asked for the following:`,
+      lead: `Before we can approve <strong>${esc(p.reference)}</strong>, the venues team has asked for the following:`,
       body: `<blockquote style="margin:0 0 4px;padding:12px 16px;background:#f3f1fd;border-left:3px solid ${PURPLE};border-radius:6px;font-size:15px;line-height:1.6;color:${INK}">${esc(p.message)}</blockquote>${htmlSummary(p)}`,
       cta: button(p.trackUrl, "Reply and upload documents"),
       footer: `Open the link above to reply or attach a document. Nothing will move forward until we hear from you.`
     }),
-    text: (p) => `Before we can approve ${p.reference}, the finance team has asked for the following:\n\n  ${p.message}\n\n${textSummary(p)}\n\nReply or attach a document here: ${p.trackUrl}\n`
+    text: (p) => `Before we can approve ${p.reference}, the venues team has asked for the following:\n\n  ${p.message}\n\n${textSummary(p)}\n\nReply or attach a document here: ${p.trackUrl}\n`
   },
 
   requestor_approved: {
@@ -146,10 +146,10 @@ export const TEMPLATES = {
     subject: (p) => `${p.reference} was not approved`,
     html: (p) => layout({
       heading: "Your request was not approved",
-      lead: `The finance team wasn't able to approve <strong>${esc(p.reference)}</strong>. The reason given was:`,
+      lead: `The venues team wasn't able to approve <strong>${esc(p.reference)}</strong>. The reason given was:`,
       body: `<blockquote style="margin:0 0 4px;padding:12px 16px;background:#fff6f7;border-left:3px solid #e11d48;border-radius:6px;font-size:15px;line-height:1.6;color:${INK}">${esc(p.reason)}</blockquote>${htmlSummary(p)}`,
       cta: button(p.trackUrl, "View your request"),
-      footer: `If you think this was a mistake, reply to this email and the finance team will take another look.`
+      footer: `If you think this was a mistake, reply to this email and the venues team will take another look.`
     }),
     text: (p) => `${p.reference} was not approved.\n\nReason: ${p.reason}\n\n${textSummary(p)}\n\n${trackFooter(p)}\n`
   },
@@ -169,7 +169,7 @@ export const TEMPLATES = {
     subject: (p) => `A payment has been made for ${p.reference}`,
     html: (p) => layout({
       heading: "A payment has been made",
-      lead: `The finance team has paid <strong>${esc(money(p.amountPence))}</strong> against <strong>${esc(p.reference)}</strong>. ${
+      lead: `The church office has paid <strong>${esc(money(p.amountPence))}</strong> against <strong>${esc(p.reference)}</strong>. ${
         p.outstandingPence > 0
           ? `That leaves <strong>${esc(money(p.outstandingPence))}</strong> still to pay.`
           : `That settles the approved amount in full.`
@@ -202,7 +202,7 @@ export const TEMPLATES = {
     subject: (p) => `A payment on ${p.reference} has been corrected`,
     html: (p) => layout({
       heading: "A payment has been corrected",
-      lead: `The finance team has recorded a ${p.kind === "REVERSAL" ? "reversal" : "correction"} of <strong>${esc(money(Math.abs(p.amountPence)))}</strong> on <strong>${esc(p.reference)}</strong>. The original payment record is kept; this is recorded alongside it.`,
+      lead: `The church office has recorded a ${p.kind === "REVERSAL" ? "reversal" : "correction"} of <strong>${esc(money(Math.abs(p.amountPence)))}</strong> on <strong>${esc(p.reference)}</strong>. The original payment record is kept; this is recorded alongside it.`,
       body: `<blockquote style="margin:0 0 4px;padding:12px 16px;background:#fdf3c7;border-left:3px solid #f8b537;border-radius:6px;font-size:15px;line-height:1.6;color:${INK}">${esc(p.reason)}</blockquote>${htmlSummary(p)}`,
       cta: button(p.trackUrl, "View your request")
     }),
@@ -230,7 +230,7 @@ export const TEMPLATES = {
     }\n\nKeep these links private. If you didn't ask for this email, you can ignore it.\n`
   },
 
-  // ───────────────── to the finance team ─────────────────
+  // ───────────────── to the venues team ─────────────────
 
   // ── The handover: venues team → church office ─────────────────────────────
 

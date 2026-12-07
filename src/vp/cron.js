@@ -76,7 +76,7 @@ export async function queueDailyReminder(env, settings, { on = dateInZone(), bas
     queueStatement(env, {
       template: "finance_daily_reminder",
       to: settings.financeTeamEmail,
-      toName: "Finance team",
+      toName: "Venues team",
       requestId: null,
       eventKey: `daily:${on}`,
       payload: {
