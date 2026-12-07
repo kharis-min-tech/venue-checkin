@@ -31,7 +31,7 @@
     "VENUE_PAYMENTS_FINANCE_EMAIL": "venuebooking@kharis.org",
     // Used only for links in emails sent by the cron (the daily reminder),
     // which have no incoming request to take an origin from.
-    "VENUE_PAYMENTS_BASE_URL": "https://visit-spurgeons-centre.kharis.org",
+    "VENUE_PAYMENTS_BASE_URL": "https://church-office.kharis.org",
     // Must be an identity verified in SES, in AWS_REGION.
     "EMAIL_FROM": "\"Kharis Church\" <noreply@kharis.org>",
     "AWS_REGION": "eu-west-2"
@@ -40,7 +40,13 @@
     // Every minute: auto-cancel bookings not checked in 15 min after their slot start.
     "crons": ["* * * * *"]
   },
+  // Two names, one Worker. church-office.kharis.org is the address we give out
+  // now; visit-spurgeons-centre.kharis.org stays because every private tracking
+  // link already emailed carries it, and those links are the only way their
+  // holder can reach their request — there are no accounts. Retire the old one
+  // only once nothing in anyone's inbox still points at it.
   "routes": [
+    { "pattern": "church-office.kharis.org", "custom_domain": true },
     { "pattern": "visit-spurgeons-centre.kharis.org", "custom_domain": true }
   ],
   "d1_databases": [

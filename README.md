@@ -94,6 +94,38 @@ Share `/` with members and `/staff/` with your security/admin team.
 
 ---
 
+## The addresses it answers on
+
+The Worker serves two custom domains, both listed under `routes` in
+`wrangler.jsonc`:
+
+| Host | |
+|---|---|
+| `church-office.kharis.org` | the address to give out |
+| `visit-spurgeons-centre.kharis.org` | the old one, still answering |
+
+The old one is kept deliberately. Private tracking links
+(`/venue-payments/track/<token>`) and requisition links were emailed with that
+host in them, and for a requestor the link **is** their access — there are no
+accounts to fall back on. Dropping the route would lock those people out of
+their own requests with no way back in.
+
+Almost nothing in the code cares which host was used: links in emails are built
+from the origin of the request that triggered them, so a page opened on either
+domain sends links back to that same domain. The one exception is the cron,
+which has no request to read a host from and falls back to
+`VENUE_PAYMENTS_BASE_URL` — set to the new domain, so the daily reminder
+points at the address we want people using.
+
+**Adding another domain:** add it to `routes`, create the DNS record in the
+Cloudflare dashboard, then `npm run deploy`.
+
+**Retiring the old one:** only once nothing in anyone's inbox still points at
+it. Tracking links do not expire, so that is a question about the oldest email
+still in circulation, not about how long ago the switch happened.
+
+---
+
 ## Updating an existing deployment
 
 `schema.sql` only ever *creates* missing tables, so new columns need a migration
