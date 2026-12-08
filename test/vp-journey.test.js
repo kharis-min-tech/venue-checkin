@@ -430,7 +430,14 @@ describe("serving a document", () => {
     const track = await call(`/api/vp/track/${draft.token}`);
     const link = track.json.documents[0].url.replace(ORIGIN, "");
 
-    const forged = await call(link.replace(/sig=./, "sig=Z"));
+    // Change the first character of the signature to something it is not.
+    // Hardcoding "Z" left the signature untouched whenever it already began
+    // with Z — about one run in sixty-four for base64url — and the request
+    // then succeeded, failing this assertion for the right reason by
+    // accident. The tamper has to actually tamper.
+    const forged = await call(
+      link.replace(/sig=(.)/, (_, first) => `sig=${first === "Z" ? "Y" : "Z"}`)
+    );
     expect(forged.status).toBe(403);
   });
 });

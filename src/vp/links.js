@@ -15,7 +15,11 @@ export function baseUrl(env, request) {
       /* fall through */
     }
   }
-  return (env.VENUE_PAYMENTS_BASE_URL || "https://visit-spurgeons-centre.kharis.org").replace(/\/$/, "");
+  // Only reached when there is no request to read the host from — which in
+  // practice means the cron, whose daily reminder would otherwise have no
+  // links at all. Both domains serve the same Worker, so either works; this
+  // is the one we want new emails to show.
+  return (env.VENUE_PAYMENTS_BASE_URL || "https://church-office.kharis.org").replace(/\/$/, "");
 }
 
 /** The requestor's private link. Treat it as a secret: it IS their access. */
