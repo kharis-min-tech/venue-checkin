@@ -94,35 +94,31 @@ Share `/` with members and `/staff/` with your security/admin team.
 
 ---
 
-## The addresses it answers on
+## The address it answers on
 
-The Worker serves two custom domains, both listed under `routes` in
-`wrangler.jsonc`:
+`church-office.kharis.org`, the single custom domain under `routes` in
+`wrangler.jsonc`.
 
-| Host | |
-|---|---|
-| `church-office.kharis.org` | the address to give out |
-| `visit-spurgeons-centre.kharis.org` | the old one, still answering |
+It was previously `visit-spurgeons-centre.kharis.org`. That name was retired
+deliberately and its DNS record removed, which means **private tracking links
+emailed under the old host are dead** — `/venue-payments/track/<token>` and
+the requisition links alike. A requestor has no account, so for them that link
+was their only way in; anyone still holding one has to ask for a new link from
+`/venue-payments/find/`, which emails every live link for an address.
 
-The old one is kept deliberately. Private tracking links
-(`/venue-payments/track/<token>`) and requisition links were emailed with that
-host in them, and for a requestor the link **is** their access — there are no
-accounts to fall back on. Dropping the route would lock those people out of
-their own requests with no way back in.
+Do not add the old host back to `routes` to "fix" a broken link. Wrangler
+recreates the custom domain and its DNS record from this file on deploy, so
+listing it would bring the whole name back rather than rescuing one link.
 
-Almost nothing in the code cares which host was used: links in emails are built
-from the origin of the request that triggered them, so a page opened on either
-domain sends links back to that same domain. The one exception is the cron,
-which has no request to read a host from and falls back to
-`VENUE_PAYMENTS_BASE_URL` — set to the new domain, so the daily reminder
-points at the address we want people using.
+Almost nothing in the code cares which host is used: links in emails are built
+from the origin of the request that triggered them, for requisitions as well as
+venue payments. The one exception is the cron, which has no request to read a
+host from and falls back to `VENUE_PAYMENTS_BASE_URL`.
 
-**Adding another domain:** add it to `routes`, create the DNS record in the
-Cloudflare dashboard, then `npm run deploy`.
-
-**Retiring the old one:** only once nothing in anyone's inbox still points at
-it. Tracking links do not expire, so that is a question about the oldest email
-still in circulation, not about how long ago the switch happened.
+**Changing or adding a domain:** edit `routes`, then `npm run deploy` —
+Wrangler creates the DNS record for a custom domain itself. Changing it in the
+Cloudflare dashboard instead leaves the two disagreeing, and the next deploy
+silently wins.
 
 ---
 

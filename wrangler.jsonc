@@ -40,14 +40,12 @@
     // Every minute: auto-cancel bookings not checked in 15 min after their slot start.
     "crons": ["* * * * *"]
   },
-  // Two names, one Worker. church-office.kharis.org is the address we give out
-  // now; visit-spurgeons-centre.kharis.org stays because every private tracking
-  // link already emailed carries it, and those links are the only way their
-  // holder can reach their request — there are no accounts. Retire the old one
-  // only once nothing in anyone's inbox still points at it.
+  // One name. visit-spurgeons-centre.kharis.org was retired deliberately and
+  // its DNS record removed; listing it here again would have Wrangler recreate
+  // both on the next deploy, which is the opposite of what was wanted. Links
+  // emailed under the old host are dead and are meant to be.
   "routes": [
-    { "pattern": "church-office.kharis.org", "custom_domain": true },
-    { "pattern": "visit-spurgeons-centre.kharis.org", "custom_domain": true }
+    { "pattern": "church-office.kharis.org", "custom_domain": true }
   ],
   "d1_databases": [
     {
